@@ -1,0 +1,2 @@
+# Signed and hashed bytes must never be rewritten by line-ending conversion.
+tests/vectors/** -text

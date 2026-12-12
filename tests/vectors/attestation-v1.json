@@ -1,0 +1,74 @@
+{
+  "description": "ChainThread attestation v1 golden vectors. Signing key is the RFC 8032 test 1 key. Other-language implementations must reproduce payload bytes, hashes and envelopes exactly.",
+  "predicateType": "https://github.com/eugene001dayne/chain-thread/attestation/v1",
+  "payloadType": "application/vnd.in-toto+json",
+  "key": {
+    "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    "keyId": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+    "publicJwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    }
+  },
+  "records": [
+    {
+      "fields": {
+        "chain_id": "chain-demo-1",
+        "evaluator_version": "0.11.0",
+        "contract_sha256": "a2c799262a3ce3c19ef5cdd983bf3d12b43ab3c426227091b909dcb7054738c0",
+        "contract_name": "payments-handoff",
+        "contract_version": "1.2.0",
+        "envelope_id": "env-0001",
+        "seq": 1,
+        "prev": null,
+        "issued_at": "2026-12-12T10:15:30.123Z",
+        "input_sha256": "a8b88b82fe90a16048eb8851fe382405395cd395dafaa7ca9be90ec00f82a72b",
+        "result": "pass",
+        "violation_count": 0,
+        "violations_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "payload": "{\"_type\":\"https://in-toto.io/Statement/v1\",\"predicate\":{\"chainId\":\"chain-demo-1\",\"evaluation\":{\"contract\":{\"name\":\"payments-handoff\",\"sha256\":\"a2c799262a3ce3c19ef5cdd983bf3d12b43ab3c426227091b909dcb7054738c0\",\"version\":\"1.2.0\"},\"result\":\"pass\",\"violationCount\":0,\"violationsSha256\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\"},\"evaluator\":{\"name\":\"chainthread\",\"version\":\"0.11.0\"},\"issuedAt\":\"2026-12-12T10:15:30.123Z\",\"kid\":\"kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k\",\"prev\":null,\"seq\":1},\"predicateType\":\"https://github.com/eugene001dayne/chain-thread/attestation/v1\",\"subject\":[{\"digest\":{\"sha256\":\"a8b88b82fe90a16048eb8851fe382405395cd395dafaa7ca9be90ec00f82a72b\"},\"name\":\"urn:chainthread:envelope:env-0001\"}]}",
+      "recordHash": "b143b177b13c1f2a8a010b288bd4dd06dcca2e6f66387e020f20593022a4890d",
+      "envelope": {
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY2hhaW5JZCI6ImNoYWluLWRlbW8tMSIsImV2YWx1YXRpb24iOnsiY29udHJhY3QiOnsibmFtZSI6InBheW1lbnRzLWhhbmRvZmYiLCJzaGEyNTYiOiJhMmM3OTkyNjJhM2NlM2MxOWVmNWNkZDk4M2JmM2QxMmI0M2FiM2M0MjYyMjcwOTFiOTA5ZGNiNzA1NDczOGMwIiwidmVyc2lvbiI6IjEuMi4wIn0sInJlc3VsdCI6InBhc3MiLCJ2aW9sYXRpb25Db3VudCI6MCwidmlvbGF0aW9uc1NoYTI1NiI6IjRmNTNjZGExOGMyYmFhMGMwMzU0YmI1ZjlhM2VjYmU1ZWQxMmFiNGQ4ZTExYmE4NzNjMmYxMTE2MTIwMmI5NDUifSwiZXZhbHVhdG9yIjp7Im5hbWUiOiJjaGFpbnRocmVhZCIsInZlcnNpb24iOiIwLjExLjAifSwiaXNzdWVkQXQiOiIyMDI2LTEyLTEyVDEwOjE1OjMwLjEyM1oiLCJraWQiOiJrUHJLX3FteFZXYVlWQTl3d0JGNkl1bzN2Vnp6N1R4SENUd1hCeWdyUzRrIiwicHJldiI6bnVsbCwic2VxIjoxfSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vZ2l0aHViLmNvbS9ldWdlbmUwMDFkYXluZS9jaGFpbi10aHJlYWQvYXR0ZXN0YXRpb24vdjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2hhMjU2IjoiYThiODhiODJmZTkwYTE2MDQ4ZWI4ODUxZmUzODI0MDUzOTVjZDM5NWRhZmFhN2NhOWJlOTBlYzAwZjgyYTcyYiJ9LCJuYW1lIjoidXJuOmNoYWludGhyZWFkOmVudmVsb3BlOmVudi0wMDAxIn1dfQ==",
+        "payloadType": "application/vnd.in-toto+json",
+        "signatures": [
+          {
+            "keyid": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+            "sig": "X2qIQxV44n/GX+AUkYYFuIA/IPrpXdeGeUQpQP29N0dZPIoXhiWB1WqNTMx3e3Hy7cOL5tgCaGXKHeqlzPibBw=="
+          }
+        ]
+      }
+    },
+    {
+      "fields": {
+        "chain_id": "chain-demo-1",
+        "evaluator_version": "0.11.0",
+        "contract_sha256": "a2c799262a3ce3c19ef5cdd983bf3d12b43ab3c426227091b909dcb7054738c0",
+        "contract_name": "payments-handoff",
+        "contract_version": "1.2.0",
+        "envelope_id": "env-0002",
+        "seq": 2,
+        "prev": "b143b177b13c1f2a8a010b288bd4dd06dcca2e6f66387e020f20593022a4890d",
+        "issued_at": "2026-12-12T10:15:31.456Z",
+        "input_sha256": "9920b0b17ae5de641c223bbdb122d576673c0d64f70ef595712870d5c2d815e1",
+        "result": "fail",
+        "violation_count": 1,
+        "violations_sha256": "ec55b858ecfec86de9bb88e3d02173e007481f274679fbaa9f6a52646d14d757"
+      },
+      "payload": "{\"_type\":\"https://in-toto.io/Statement/v1\",\"predicate\":{\"chainId\":\"chain-demo-1\",\"evaluation\":{\"contract\":{\"name\":\"payments-handoff\",\"sha256\":\"a2c799262a3ce3c19ef5cdd983bf3d12b43ab3c426227091b909dcb7054738c0\",\"version\":\"1.2.0\"},\"result\":\"fail\",\"violationCount\":1,\"violationsSha256\":\"ec55b858ecfec86de9bb88e3d02173e007481f274679fbaa9f6a52646d14d757\"},\"evaluator\":{\"name\":\"chainthread\",\"version\":\"0.11.0\"},\"issuedAt\":\"2026-12-12T10:15:31.456Z\",\"kid\":\"kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k\",\"prev\":\"b143b177b13c1f2a8a010b288bd4dd06dcca2e6f66387e020f20593022a4890d\",\"seq\":2},\"predicateType\":\"https://github.com/eugene001dayne/chain-thread/attestation/v1\",\"subject\":[{\"digest\":{\"sha256\":\"9920b0b17ae5de641c223bbdb122d576673c0d64f70ef595712870d5c2d815e1\"},\"name\":\"urn:chainthread:envelope:env-0002\"}]}",
+      "recordHash": "dfd9a38cb5cffb83993907c6aa3901efb343b06e30ad393246835a8595dea830",
+      "envelope": {
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY2hhaW5JZCI6ImNoYWluLWRlbW8tMSIsImV2YWx1YXRpb24iOnsiY29udHJhY3QiOnsibmFtZSI6InBheW1lbnRzLWhhbmRvZmYiLCJzaGEyNTYiOiJhMmM3OTkyNjJhM2NlM2MxOWVmNWNkZDk4M2JmM2QxMmI0M2FiM2M0MjYyMjcwOTFiOTA5ZGNiNzA1NDczOGMwIiwidmVyc2lvbiI6IjEuMi4wIn0sInJlc3VsdCI6ImZhaWwiLCJ2aW9sYXRpb25Db3VudCI6MSwidmlvbGF0aW9uc1NoYTI1NiI6ImVjNTViODU4ZWNmZWM4NmRlOWJiODhlM2QwMjE3M2UwMDc0ODFmMjc0Njc5ZmJhYTlmNmE1MjY0NmQxNGQ3NTcifSwiZXZhbHVhdG9yIjp7Im5hbWUiOiJjaGFpbnRocmVhZCIsInZlcnNpb24iOiIwLjExLjAifSwiaXNzdWVkQXQiOiIyMDI2LTEyLTEyVDEwOjE1OjMxLjQ1NloiLCJraWQiOiJrUHJLX3FteFZXYVlWQTl3d0JGNkl1bzN2Vnp6N1R4SENUd1hCeWdyUzRrIiwicHJldiI6ImIxNDNiMTc3YjEzYzFmMmE4YTAxMGIyODhiZDRkZDA2ZGNjYTJlNmY2NjM4N2UwMjBmMjA1OTMwMjJhNDg5MGQiLCJzZXEiOjJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9naXRodWIuY29tL2V1Z2VuZTAwMWRheW5lL2NoYWluLXRocmVhZC9hdHRlc3RhdGlvbi92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiI5OTIwYjBiMTdhZTVkZTY0MWMyMjNiYmRiMTIyZDU3NjY3M2MwZDY0ZjcwZWY1OTU3MTI4NzBkNWMyZDgxNWUxIn0sIm5hbWUiOiJ1cm46Y2hhaW50aHJlYWQ6ZW52ZWxvcGU6ZW52LTAwMDIifV19",
+        "payloadType": "application/vnd.in-toto+json",
+        "signatures": [
+          {
+            "keyid": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+            "sig": "twILIH5jEzJCZPQ+9KUWd3cNp/9dJkukbyUnI6sYRDgWosRLdjE5LnFRcoJpIh/f0yzrcMaG/WhswW+WlkiQBQ=="
+          }
+        ]
+      }
+    }
+  ]
+}
