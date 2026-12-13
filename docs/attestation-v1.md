@@ -95,8 +95,30 @@ with a ChainThread predicate. Signatures are Ed25519.
 4. Only now parse the payload as a Statement and validate every rule above.
 5. Check that the signed `kid` equals the key that verified.
 
-Chain verification (sequence, `prev` links, first-break reporting, pinned
-head) builds on this and is specified with its implementation.
+## Chain verification
+
+A chain is a list of records, oldest first (`chainthread/attest/chain.py`).
+Each record is verified as above, then the records are checked together:
+
+1. All records have the same `chainId` (and the expected one, if given).
+2. The first record has `seq` 1. Every later `seq` is the previous plus 1.
+3. Each `prev` equals the SHA-256 of the preceding record's exact payload bytes.
+4. If a **pinned head** is supplied (a chain id, `seq` and record hash that
+   was recorded somewhere an attacker could not rewrite): the chain must not
+   be shorter than that `seq`, and the record at that `seq` must have exactly
+   that hash. This is what detects truncation and rewritten history.
+5. A **continuation** can be verified from a known-good head (`start_after`)
+   without re-checking older records.
+
+Verification returns a result, never an exception, naming the **first** broken
+record: its 0-based index and one of `malformed`, `signature`, `chain_id`,
+`sequence`, `link`, `anchor`, `empty`, `truncated`, `head_mismatch`,
+`head_too_old`. Keys may change along a chain; each record only has to verify
+under some trusted key. Timestamps are never compared.
+
+What chain verification still cannot catch: someone who holds the signing key
+can issue a complete, internally consistent chain that never existed. Only a
+pinned head recorded before the rewrite exposes it.
 
 ## Decision log
 
@@ -112,6 +134,10 @@ head) builds on this and is specified with its implementation.
 | D8 | Strict signed payload, lenient envelope. | The signature protects the payload, so strictness there is safe; the spec requires ignoring unknown unsigned envelope members. |
 | D9 | Verify the signature before parsing the payload. | The DSSE protocol specifies this order. Nothing unauthenticated is trusted. |
 | D10 | SHA-256 and Ed25519 only in v1. | Algorithm changes mean a new predicate version, not negotiation. |
+| D11 | Chain verification returns a result naming the first broken record; it does not raise. | It is shown to users and returned from an API. Hostile input must never crash a verifier. |
+| D12 | Keys may rotate along a chain. | Real deployments rotate keys. Every record must still verify under a trusted key. |
+| D13 | Timestamps are not part of chain validity. | Same reason as D6. |
+| D14 | Truncation and rewritten history are caught only against a pinned head. | A chain cannot prove its own completeness. The head must be recorded where the issuer cannot alter it. |
 
 ## Test vectors
 
