@@ -1,0 +1,162 @@
+# ChainThread decision log
+
+This is the master record of every design decision, why it was made, and where
+it is documented in more detail. It is append-only: a decision that changes is
+not edited away; a new entry says what changed and why, and the old entry is
+marked "Superseded by".
+
+Decision authority: from 2026-12-14 the project owner delegated design
+decisions to the engineering assistant, on the condition that each one is
+recorded here with its reasons.
+
+Format: **ID** (date) Decision. *Why.* Detail: where to read more.
+
+## Project and process
+
+- **P1** (2026-12-10) Fix the trust problems first and release in stages: a
+  "trust release" (real signatures, auth, honest README), then the A2A
+  extension and Microsoft Agent Framework adapter, then MCP registry and
+  OpenTelemetry. *Why:* the old signing was an unkeyed hash, which undermines
+  the whole pitch; everything else builds on a trustworthy core, and shipping
+  in stages gets feedback sooner than one big release.
+- **P2** (2026-12-11) Local-first: everything runs on the user's machine,
+  one install, no hosted database or service. *Why:* the owner cannot keep
+  hosted services running (the old ones died), and a verification tool that
+  depends on someone else's server is hard to trust. Users own their data.
+- **P3** (2026-12-11 to 2026-12-13) Working method: one small step per commit;
+  every change on a branch and merged by pull request; CI runs the tests on
+  Linux and Windows (Python 3.12 and 3.14) for every push and PR; delivered
+  files are verified by SHA-256 checksum; a local git hook refuses commits on
+  `main`. *Why:* real mistakes happened (a commit went straight to `main`, an
+  old copy of a doc was committed by accident). Each guard exists because of
+  one of them.
+- **P4** (2026-12-11) Commits use the GitHub account's own identity so they
+  count on the owner's contribution graph. History is never rewritten or
+  backdated. *Why:* honest attribution; the graph reflects real work.
+- **P5** (2026-12-14) The first local release ships core routes only: chains,
+  envelopes, validation, violations, PII scan/redact, plus the new attestation,
+  verification and key routes. DLQ, HITL, webhooks, registry, analytics,
+  lineage, reputation, checkpoints, dashboard and the bridge are absent from
+  that release and listed in the changelog as coming back. *Why:* they all
+  sit on the Supabase data layer being replaced; a smaller surface can be
+  fully tested and verified before release.
+- **P6** (2026-12-14, requirement from the owner) Releases carry provenance on
+  both PyPI and npm, with strong keywords and READMEs. PyPI: trusted
+  publishing with digital attestations. npm: trusted publishing with
+  `npm stage publish --provenance` from GitHub Actions, approved by a human
+  with 2FA (needs npm CLI 11.15.0 or newer). *Status:* planned; exact
+  workflow details to be verified when implemented.
+- **P7** (2026-12-14) Verification discipline for every module: known-answer
+  vectors from RFCs where they exist; mutation testing (deliberately break
+  the code in each way that matters and confirm a test fails); independent
+  cross-checks in a second language (Node.js) for anything other languages
+  must reproduce; shared golden vectors in `tests/vectors/`. *Why:* passing
+  tests alone do not prove the tests can fail.
+- **P8** (2026-12-14) At the end of the build, write complete internal
+  documentation and a memory transfer so a newcomer can take over. A living
+  `docs/STATUS.md` is updated every step so nothing depends on recall.
+
+## Canonical JSON and keys
+
+- **C1** (2026-12-11) Canonical JSON follows RFC 8785 for a restricted subset
+  (strings, integers within +/-(2^53-1), booleans, null, arrays, objects);
+  keys sort by UTF-16 code units, not Python's code point order. *Why:*
+  cross-language reproducibility; the emoji ordering test guards the trap.
+- **C2** (2026-12-11) Floating-point numbers are rejected in signed content.
+  *Why:* languages print floats differently, so a record signed in one could
+  fail to verify in another. Detail: `canonical.py`.
+- **K1** (2026-12-11) Ed25519 via the `cryptography` package (the only
+  crypto dependency; stdlib has none). Key id is the RFC 7638 JWK thumbprint.
+  *Why:* standard primitives and a standard identifier other tools compute.
+- **K2** (2026-12-11) The private key is a PEM file created with owner-only
+  permissions and never overwritten or regenerated; a corrupt key file is an
+  error. It is stored unencrypted (like an SSH host key); on Windows the
+  permission bits are not enforced, so protection relies on the user profile.
+  *Why:* silently replacing a key would orphan every earlier attestation.
+  Passphrase/keychain support is a possible later addition.
+
+## Attestation format (details: `docs/attestation-v1.md`, decisions A1-A14)
+
+- **A1** (2026-12-12) Use DSSE v1.0.2 envelopes carrying in-toto Statement v1
+  with a ChainThread predicate, not a homemade envelope. *Why:* composing
+  standards is safer than inventing a protocol; DSSE signs the payload type
+  and exact bytes, which gives domain separation and removes re-serialization
+  risk; several IETF individual drafts for agent receipts use the same shape.
+- **A2** Predicate type is
+  `https://github.com/eugene001dayne/chain-thread/attestation/v1`.
+- **A3-A10** Exact stored bytes are hashed (a reviewer's suggestion to
+  canonicalize the contract and violations first was **not** adopted, because
+  they contain floats); canonical payload bytes are required; order comes from
+  `seq` and `prev`, not the clock; `kid` is inside the signed payload; the
+  signed payload is parsed strictly while the unsigned envelope is lenient;
+  signatures are verified before parsing; SHA-256 and Ed25519 only.
+- **A11-A14** Chain verification returns a result naming the first broken
+  record instead of raising; keys may rotate along a chain; timestamps are not
+  part of validity; truncation and rewritten history are caught only against
+  a pinned head recorded outside the system.
+
+## Storage (details: `docs/storage.md`, decisions S1-S6)
+
+- **S1-S6** (2026-12-13) One SQLite file; a new connection per operation;
+  writers serialized with `BEGIN IMMEDIATE` and the next `seq`/`prev` read
+  inside the lock; the signing callback runs inside the lock; the signed
+  envelope is authoritative and the other columns are never trusted;
+  triggers make the table append-only and contiguous.
+
+## API (decided 2026-12-14)
+
+- **API1** Every evaluation is stored and attested, pass or fail, including
+  blocked ones, in the same transaction as the stored result. *Why:* a
+  verification product must be able to prove a refusal; the old code threw
+  blocked evaluations away.
+- **API2** The attested input is the raw request body, kept exactly as
+  received; the contract and violations are stored as exact bytes (sorted
+  compact ASCII JSON) and the hashes are computed over the stored bytes.
+  *Why:* FastAPI parsing discards the original bytes; hashing the raw body is
+  the only honest "exact bytes evaluated".
+- **API3** A chain must exist before envelopes can be sent to it (404
+  otherwise). The attestation hash chain uses the handoff `chain_id`.
+  *Why:* typos must not silently create orphan chains.
+- **API4** `POST /sign` is removed (signing is automatic); `POST /verify`
+  performs real verification. This is a breaking change, documented in the
+  changelog.
+- **API5** Safe defaults: the server binds to 127.0.0.1; CORS is closed unless
+  origins are configured; an API key is required except for `/`, `/health` and
+  the public-key route; the key is generated on first start, shown once and
+  stored only as a hash; the server refuses to start if its data folder or
+  signing key cannot be set up. *Why:* any local process or web page can reach
+  a loopback port, and the old server had no auth and wildcard CORS.
+
+## Contract evaluation (details: `chainthread/evaluate.py`)
+
+The original `validate_contract` is ported as pure functions. Behaviour is
+pinned to the original by 15 recorded outputs and, in a one-off check, 60,000
+random cases that were identical wherever the original was correct. The
+deliberate differences:
+
+- **E1** Booleans are not numbers: `true` no longer satisfies `type_check` int
+  or float, or a range. *Why:* in Python a boolean is an integer, so a check
+  for "int" passed `true`.
+- **E2** A `float` check accepts JSON integers (5 and 5.0). *Why:* JSON has
+  one number type and many clients serialize 5.0 as 5.
+- **E3** An unknown type name in `type_check` is a violation (and rejected when
+  a contract is defined). *Why:* the original silently passed.
+- **E4** Unknown or unsupported assertion types are violations (and rejected
+  when defined), including `minimum_sender_reputation`, which needs the
+  reputation layer that is not in the first release. *Why:* a typo such as
+  `regx` silently meant "no check", which fails open; a compliance tool must
+  fail closed.
+- **E5** Range bounds must be numbers, and a contract's range needs at least
+  one bound. *Why:* the original compared strings lexicographically by
+  accident and accepted an empty range that checked nothing.
+- **E6** Regex hardening: patterns at most 256 characters, values at most
+  10,000; an invalid pattern is a violation, not a server error; matching
+  stays anchored at the start. *Residual risk:* Python's `re` can still
+  backtrack badly on adversarial patterns. Acceptable for a local,
+  authenticated service; consider an RE2-based engine later.
+- **E7** Contract definitions are parsed strictly: unknown keys are rejected
+  and `on_fail` must be `block`, `escalate` or `log_and_proceed`. *Why:* the
+  original ignored a mistyped key, which meant "no rules", and treated an
+  unknown `on_fail` as non-blocking.
+- **E8** The engine never raises on odd input (only a non-object payload is a
+  TypeError).
