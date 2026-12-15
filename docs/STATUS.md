@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-14 (after Step 5b).
 
 ## Where the project is
 
@@ -21,23 +21,25 @@ not yet been switched to the new core (that is Step 5).
 | `chainthread/attest/chain.py` | Chain verification, pinned head, first-break reporting |
 | `chainthread/attest/store.py` | SQLite store: atomic append, tamper checks |
 | `chainthread/evaluate.py` | Contract evaluation engine (pure) (Step 5a) |
+| `chainthread/pii.py` | PII detection and redaction (pure) (Step 5b) |
 | `tests/` | One test file per module; `tests/vectors/attestation-v1.json` golden vectors |
 | `docs/attestation-v1.md` | The attestation format, rules, verification order |
 | `docs/storage.md` | Storage rules and decisions |
 | `docs/decisions.md` | Master decision log |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 359 (357 passed and 2 skipped on Windows; the two skipped check
+Test count: 399 (397 passed and 2 skipped on Windows; the two skipped check
 Linux file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. 5b: tables for chains, envelopes, evaluations (input/contract/violations
-   stored as exact bytes) and violations; chains and envelope routes with the
-   attestation written in the same transaction.
-2. 5c: attestation, head, bundle, verify and key routes.
-3. 5d: API key auth, closed CORS, startup checks, bind to localhost.
-4. 5e: PII routes and violations list; remove the old Supabase code and the
+1. 5c: database schema v2 (chains, envelopes, evaluations with input/contract/
+   violations stored as exact bytes, violations); raw-body JSON handling;
+   chain and envelope routes where evaluating an envelope writes the result and
+   its attestation in one transaction (decisions API1-API3, API6-API9).
+2. 5d: attestation, head, bundle, verify and key routes.
+3. 5e: API key auth, closed CORS, startup checks, bind to localhost.
+4. 5f: violations list and PII routes; remove the old Supabase code and the
    routes that are not part of the first release.
 5. Step 6: standalone offline verifier command.
 6. Step 7/8: README, keywords, packaging, changelog, version 0.11.0, release
@@ -52,6 +54,9 @@ Linux file permission bits). Every module was also mutation-tested.
 - The old `main.py` and `chainthread/__init__.py` still import Supabase-based
   legacy modules; they are replaced in Steps 5b-5e.
 - `requirements.txt` is unpinned; pin tested versions before release.
+- The full test suite took about 2 minutes on the owner's Windows machine in
+  one run (30 s and 6 s in earlier runs); cause unknown (possibly antivirus
+  scanning). Watch it, and mark slow tests if it grows.
 - The README contains leftover prompt text and must be rewritten before any
   package page shows it.
 - The AutoGen adapter file is empty while the adapters package exports it
