@@ -127,6 +127,28 @@ Format: **ID** (date) Decision. *Why.* Detail: where to read more.
   signing key cannot be set up. *Why:* any local process or web page can reach
   a loopback port, and the old server had no auth and wildcard CORS.
 
+- **API6** (2026-12-14) The envelope-level `on_fail` field is removed; `on_fail`
+  lives only in the contract. *Why:* in the original, `contract.on_fail` always
+  had a value (default `block`), so the envelope-level field could never take
+  effect; keeping a field that does nothing invites mistakes.
+- **API7** (2026-12-14) Request bodies are read as raw bytes and parsed with
+  the strict JSON rules (no duplicate keys, no NaN/Infinity, valid UTF-8);
+  floats ARE allowed in request bodies. The attested input digest is the
+  SHA-256 of the exact bytes of the `payload` value as the client sent it,
+  found by scanning the raw body, not by re-serializing. The same payload
+  bytes are stored. *Why:* what is hashed must be exactly what was evaluated;
+  letting the framework parse first would hide duplicate keys and discard the
+  original bytes.
+- **API8** (2026-12-14) Limits: request body at most 1 MiB; payload nesting at
+  most 32 levels (matches the PII scanner). Oversized requests get 413,
+  over-nested ones 422. *Why:* cheap protection for a local service and keeps
+  the scanners' recursion bounded.
+- **API9** (2026-12-14) `escalate` and `log_and_proceed` keep their old meaning
+  as stored statuses. The human-review queue (HITL) is not part of the first
+  release, so an escalated envelope is recorded and attested but nothing
+  routes it to a reviewer yet. *Why:* HITL sits on the unported data layer
+  (P5); the attestation of an escalation is the part that matters first.
+
 ## Contract evaluation (details: `chainthread/evaluate.py`)
 
 The original `validate_contract` is ported as pure functions. Behaviour is
@@ -160,3 +182,46 @@ deliberate differences:
   unknown `on_fail` as non-blocking.
 - **E8** The engine never raises on odd input (only a non-object payload is a
   TypeError).
+
+## PII scanning (details: `chainthread/pii.py`)
+
+The original scanner is ported as pure functions. In a one-off check on 40,000
+random strings the new detector gave the same answer as the original on
+33,322; the other 6,678 differed only where the Luhn or octet validation below
+applies, and on every case the answer matched an independently written
+checker. Pinned to the original by 12 recorded outputs.
+
+- **PII1** Credit-card candidates must pass the Luhn check, and candidates are
+  found even when they overlap other digit groups. *Why:* any 16 digits used
+  to count as a card. The overlap rule matters because a plain scan let an
+  invalid candidate hide a real card that followed it ("4567 4111 1111 1111
+  1111"); a first version had exactly that bug and the comparison caught it.
+- **PII2** IPv4 octets must be at most 255 (also overlap-safe). *Why:* strings
+  such as 999.1.1.1 are not addresses.
+- **PII3** The email pattern is length-bounded (local part at most 64
+  characters, domain labels at most 63). *Why:* the original took quadratic
+  time on long runs of word characters (0.31 s at 20,000 characters, and about
+  76 s at 200,000), which is a way to stall the server; the bounded pattern
+  takes about 0.003 s.
+- **PII4** Lists are scanned and redacted; findings inside lists are keyed by
+  position (`"[0]"`, `"[1]"`). *Why:* the original skipped everything inside
+  a list, so personal data in an array was silently missed (fail-open).
+- **PII5** API-key-like tokens are redacted, not only detected. *Why:* the
+  original reported them but left them in the redacted output.
+- **PII6** Redaction keeps whitespace in front of a phone number
+  ("call [REDACTED_PHONE]", not "call[REDACTED_PHONE]"). Cosmetic.
+- **PII7** Known limitations, deliberately unchanged: detection is heuristic
+  and is not a guarantee; numbers and object keys are not scanned; the
+  `api_key` pattern flags any 32-45 character alphanumeric token (hashes and
+  ids can be flagged); the phone pattern flags any 10-digit sequence and
+  covers North American formats only; 15-digit card numbers (Amex) are not
+  matched. Payloads nested deeper than 32 levels raise `PIIError`.
+
+## Verification notes
+
+- Redaction order (email, phone, card, ssn, ip, then api_key) is the
+  original's. An earlier draft reordered it on the belief that the phone
+  pattern nibbled card numbers; mutation testing showed no input could tell
+  the orders apart, so the claim was unfounded and the change was reverted.
+  Mutants that swap orders of patterns that cannot overlap are equivalent
+  mutants and are expected to survive.
