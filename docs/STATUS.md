@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-14 (after Step 5b).
+Last updated: 2026-12-15 (after Step 5c).
 
 ## Where the project is
 
@@ -19,28 +19,30 @@ not yet been switched to the new core (that is Step 5).
 | `chainthread/attest/dsse.py` | DSSE envelope: PAE, strict base64, sign, verify |
 | `chainthread/attest/statement.py` | In-toto Statement/predicate builder, strict parser, `verify_record` |
 | `chainthread/attest/chain.py` | Chain verification, pinned head, first-break reporting |
-| `chainthread/attest/store.py` | SQLite store: atomic append, tamper checks |
+| `chainthread/attest/store.py` | SQLite store (schema v2): atomic append, tamper checks, versioned migrations |
 | `chainthread/evaluate.py` | Contract evaluation engine (pure) (Step 5a) |
 | `chainthread/pii.py` | PII detection and redaction (pure) (Step 5b) |
+| `chainthread/version.py` | Version string recorded in every attestation |
+| `chainthread/server/rawjson.py` | Reads request bodies as raw bytes; exact payload bytes (Step 5c) |
+| `chainthread/server/service.py` | Domain service: chains, envelopes, evaluations, attestations (Step 5c) |
 | `tests/` | One test file per module; `tests/vectors/attestation-v1.json` golden vectors |
 | `docs/attestation-v1.md` | The attestation format, rules, verification order |
 | `docs/storage.md` | Storage rules and decisions |
 | `docs/decisions.md` | Master decision log |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 399 (397 passed and 2 skipped on Windows; the two skipped check
+Test count: 498 (496 passed and 2 skipped on Windows; the two skipped check
 Linux file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. 5c: database schema v2 (chains, envelopes, evaluations with input/contract/
-   violations stored as exact bytes, violations); raw-body JSON handling;
-   chain and envelope routes where evaluating an envelope writes the result and
-   its attestation in one transaction (decisions API1-API3, API6-API9).
-2. 5d: attestation, head, bundle, verify and key routes.
-3. 5e: API key auth, closed CORS, startup checks, bind to localhost.
-4. 5f: violations list and PII routes; remove the old Supabase code and the
-   routes that are not part of the first release.
+1. 5d: the HTTP app (FastAPI factory) with chain, envelope, validate and
+   violations routes over the service; consistent JSON errors; size and
+   content-type limits.
+2. 5e: attestation, head, bundle, verify and key routes.
+3. 5f: API key auth, closed CORS, startup checks, bind to localhost.
+4. 5g: PII routes; remove the old Supabase code and the routes that are not
+   part of the first release.
 5. Step 6: standalone offline verifier command.
 6. Step 7/8: README, keywords, packaging, changelog, version 0.11.0, release
    workflows with provenance (PyPI trusted publishing + attestations; npm
@@ -69,6 +71,13 @@ Linux file permission bits). Every module was also mutation-tested.
   built.
 - GitHub branch ruleset for `main` (require PR and passing checks) is
   recommended but not confirmed as enabled.
+
+- Privacy deletion: history tables are append-only, so an envelope payload
+  cannot be erased (decision API12); a redaction design is open work.
+- `Store.chains()` (attestation chains) is easy to confuse with the `chains`
+  table the service uses; consider renaming.
+- The HTTP app does not exist yet, so nothing in the new core is reachable
+  over HTTP, and the old `main.py` still runs the old behaviour.
 
 ## How to resume
 

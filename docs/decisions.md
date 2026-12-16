@@ -148,6 +148,34 @@ Format: **ID** (date) Decision. *Why.* Detail: where to read more.
   release, so an escalated envelope is recorded and attested but nothing
   routes it to a reviewer yet. *Why:* HITL sits on the unported data layer
   (P5); the attestation of an escalation is the part that matters first.
+- **API10** (2026-12-15) There is no separate violations table. Violations are
+  stored once, as the exact bytes inside each evaluation, and `GET /violations`
+  lists failed evaluations (one entry per failed evaluation, not per message).
+  *Why:* the stored violations are what the attestation hashes; a second copy
+  would have to be kept consistent with it.
+- **API11** (2026-12-15) HTTP JSON uses snake_case (the existing convention);
+  the attested predicate uses in-toto's camelCase. *Why:* do not break SDKs;
+  follow the standard inside the signed record.
+- **API12** (2026-12-15) The chains, envelopes and evaluations tables are
+  append-only in the database, and the first release has no delete or edit of
+  history. *Limitation:* a request to erase an envelope's payload cannot be
+  served by deleting it. A redaction design that keeps the hashes verifiable
+  (for example replacing a payload with a tombstone while keeping its digest)
+  is open work. *Why:* deleting history is incompatible with tamper-evidence
+  unless designed deliberately.
+- **API13** (2026-12-15) `POST /envelopes/{id}/validate` evaluates the stored
+  payload against the contract stored at creation, adds a new attestation
+  (trigger `revalidate`) and never changes the envelope. *Why:* new evidence is
+  appended; the original record stays as it was.
+- **API14** (2026-12-15) Database schema changes are versioned migrations run
+  at startup inside one transaction, so a half-migrated database cannot exist.
+  Version 2 adds chains, envelopes and evaluations; a version-1 database is
+  upgraded in place and keeps its attestations. A database from a newer
+  ChainThread is refused.
+- **API15** (2026-12-15) Request validation is strict: unknown fields are
+  rejected, provenance entries are checked, text fields have length limits and
+  no control characters. *Why:* a typo must not silently drop data (same
+  reasoning as E7).
 
 ## Contract evaluation (details: `chainthread/evaluate.py`)
 
