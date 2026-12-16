@@ -34,7 +34,7 @@ from .statement import Record, parse_statement, record_hash
 
 __all__ = ["ChainConflict", "SCHEMA_VERSION", "Store", "StoreError", "Tx"]
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class StoreError(RuntimeError):
@@ -45,7 +45,7 @@ class ChainConflict(StoreError):
     """The record produced by a builder does not fit the chain."""
 
 
-_SCHEMA_STATEMENTS = [
+_V1_STATEMENTS = [
     """
     CREATE TABLE attestations (
         chain_id    TEXT    NOT NULL,
@@ -81,6 +81,66 @@ _SCHEMA_STATEMENTS = [
     END
     """,
 ]
+
+
+_V2_STATEMENTS = [
+    """
+    CREATE TABLE chains (
+        chain_id    TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        description TEXT NOT NULL,
+        tags        TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+    ) WITHOUT ROWID
+    """,
+    """
+    CREATE TABLE envelopes (
+        envelope_id     TEXT PRIMARY KEY,
+        chain_id        TEXT NOT NULL REFERENCES chains(chain_id),
+        sender_id       TEXT NOT NULL,
+        sender_role     TEXT NOT NULL,
+        receiver_id     TEXT NOT NULL,
+        receiver_role   TEXT NOT NULL,
+        summary         TEXT NOT NULL,
+        provenance      TEXT NOT NULL,
+        policy_envelope TEXT,
+        payload         BLOB NOT NULL,
+        pii_detected    INTEGER NOT NULL CHECK (pii_detected IN (0, 1)),
+        pii_findings    TEXT NOT NULL,
+        status          TEXT NOT NULL
+                        CHECK (status IN ('delivered', 'blocked', 'escalate', 'log_and_proceed')),
+        created_at      TEXT NOT NULL
+    ) WITHOUT ROWID
+    """,
+    "CREATE INDEX envelopes_by_chain ON envelopes (chain_id, created_at)",
+    """
+    CREATE TABLE evaluations (
+        chain_id    TEXT NOT NULL,
+        seq         INTEGER NOT NULL,
+        envelope_id TEXT NOT NULL REFERENCES envelopes(envelope_id),
+        trigger     TEXT NOT NULL CHECK (trigger IN ('create', 'revalidate')),
+        contract    BLOB NOT NULL,
+        violations  BLOB NOT NULL,
+        result      TEXT NOT NULL CHECK (result IN ('pass', 'fail')),
+        on_fail     TEXT NOT NULL CHECK (on_fail IN ('block', 'escalate', 'log_and_proceed')),
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (chain_id, seq),
+        FOREIGN KEY (chain_id, seq) REFERENCES attestations (chain_id, seq)
+    ) WITHOUT ROWID
+    """,
+    "CREATE INDEX evaluations_by_envelope ON evaluations (envelope_id, seq)",
+] + [
+    f"""
+    CREATE TRIGGER {table}_no_{verb.lower()} BEFORE {verb} ON {table}
+    BEGIN
+        SELECT RAISE(ABORT, '{table} are append-only');
+    END
+    """
+    for table in ("chains", "envelopes", "evaluations")
+    for verb in ("UPDATE", "DELETE")
+]
+
+_MIGRATIONS = {1: _V1_STATEMENTS, 2: _V2_STATEMENTS}
 
 
 def _now() -> str:
@@ -183,6 +243,8 @@ class Store:
             con.close()
 
     def _migrate(self, con: sqlite3.Connection) -> None:
+        """Bring the database up to SCHEMA_VERSION, one version at a time, in
+        a single transaction (so a half-migrated database cannot exist)."""
         con.execute("BEGIN IMMEDIATE")
         try:
             version = con.execute("PRAGMA user_version").fetchone()[0]
@@ -191,14 +253,20 @@ class Store:
                     f"database schema version {version} is newer than this "
                     f"ChainThread supports ({SCHEMA_VERSION}); upgrade ChainThread"
                 )
-            if version == 0:
-                for statement in _SCHEMA_STATEMENTS:
+            for target in range(version + 1, SCHEMA_VERSION + 1):
+                for statement in _MIGRATIONS[target]:
                     con.execute(statement)
-                con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                con.execute(f"PRAGMA user_version = {target}")
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")
             raise
+
+    @contextmanager
+    def reader(self) -> Iterator[sqlite3.Connection]:
+        """A connection for reading (rows behave like dicts). Do not write with it."""
+        with self._connect() as con:
+            yield con
 
     # ----- writes -----
 

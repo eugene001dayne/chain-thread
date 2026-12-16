@@ -211,39 +211,39 @@ def test_failed_builder_rolls_back_and_the_seq_is_reused(store, key):
 
 def test_attestation_and_evaluation_result_commit_together(store, key):
     with store.transaction() as tx:
-        tx.execute("CREATE TABLE evaluations (id TEXT PRIMARY KEY, result TEXT)")
+        tx.execute("CREATE TABLE scratch_results (id TEXT PRIMARY KEY, result TEXT)")
     with store.transaction() as tx:
-        tx.execute("INSERT INTO evaluations VALUES ('e1', 'pass')")
+        tx.execute("INSERT INTO scratch_results VALUES ('e1', 'pass')")
         tx.append("chain-1", builder(key))
     con = raw(store)
-    assert con.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM scratch_results").fetchone()[0] == 1
     assert store.head("chain-1").seq == 1
     con.close()
 
 
 def test_error_after_the_attestation_rolls_back_the_evaluation_too(store, key):
     with store.transaction() as tx:
-        tx.execute("CREATE TABLE evaluations (id TEXT PRIMARY KEY, result TEXT)")
+        tx.execute("CREATE TABLE scratch_results (id TEXT PRIMARY KEY, result TEXT)")
     with pytest.raises(RuntimeError):
         with store.transaction() as tx:
-            tx.execute("INSERT INTO evaluations VALUES ('e1', 'pass')")
+            tx.execute("INSERT INTO scratch_results VALUES ('e1', 'pass')")
             tx.append("chain-1", builder(key))
             raise RuntimeError("something later failed")
     con = raw(store)
-    assert con.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM scratch_results").fetchone()[0] == 0
     con.close()
     assert store.head("chain-1") is None
 
 
 def test_error_before_the_attestation_rolls_back_the_evaluation_too(store, key):
     with store.transaction() as tx:
-        tx.execute("CREATE TABLE evaluations (id TEXT PRIMARY KEY, result TEXT)")
+        tx.execute("CREATE TABLE scratch_results (id TEXT PRIMARY KEY, result TEXT)")
     with pytest.raises(RuntimeError):
         with store.transaction() as tx:
-            tx.execute("INSERT INTO evaluations VALUES ('e1', 'pass')")
+            tx.execute("INSERT INTO scratch_results VALUES ('e1', 'pass')")
             tx.append("chain-1", lambda seq, prev: (_ for _ in ()).throw(RuntimeError("sign")))
     con = raw(store)
-    assert con.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM scratch_results").fetchone()[0] == 0
     con.close()
 
 
