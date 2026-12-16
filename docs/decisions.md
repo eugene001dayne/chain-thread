@@ -176,6 +176,36 @@ Format: **ID** (date) Decision. *Why.* Detail: where to read more.
   rejected, provenance entries are checked, text fields have length limits and
   no control characters. *Why:* a typo must not silently drop data (same
   reasoning as E7).
+- **API16** (2026-12-16) Create routes (`POST /chains`, `POST /envelopes`,
+  `POST /envelopes/{id}/validate`) return 200, as the original API did.
+  *Why:* existing SDKs and callers expect it.
+- **API17** (2026-12-16) Every failure uses one body shape,
+  `{"error": {"code": ..., "message": ...}}`, including unknown routes (404),
+  wrong methods (405) and bad query parameters (422, with a short `problems`
+  list). Unexpected errors return a generic 500 and never include the
+  exception text or a traceback; the details go to the server log only.
+  *Why:* clients need one shape to parse, and error text is a common leak of
+  internal paths and secrets.
+- **API18** (2026-12-16) POST bodies must be `application/json` (415
+  otherwise). The 1 MiB limit is enforced twice: on the declared length before
+  anything is read, and on streamed bodies while they are read, which stops
+  reading at the limit. *Why:* a huge or chunked upload must not be able to
+  exhaust memory.
+- **API19** (2026-12-16) `GET /health` is truthful: 503 when the database
+  cannot be reached (the original said "ok" while reporting a database error).
+  It reports the schema version and the signing key id, both safe to publish.
+- **API20** (2026-12-16) Every response carries `Cache-Control: no-store` and
+  `X-Content-Type-Options: nosniff`. More security headers and CORS arrive with
+  authentication.
+- **API21** (2026-12-16) The OpenAPI documentation for request bodies comes
+  from documentation-only models. Validation is done once, by the service, on
+  the raw bytes. *Why:* two validators would drift apart, and only the service
+  can enforce the exact-bytes rules.
+- **API22** (2026-12-16) Routes that only read run as ordinary functions
+  (FastAPI runs them in a thread pool); routes that read a body await the
+  body and then run the service in a thread pool. *Why:* SQLite calls block
+  (the database syncs to disk on every commit), so they must not run on the
+  event loop.
 
 ## Contract evaluation (details: `chainthread/evaluate.py`)
 
@@ -253,3 +283,13 @@ checker. Pinned to the original by 12 recorded outputs.
   the orders apart, so the claim was unfounded and the change was reverted.
   Mutants that swap orders of patterns that cannot overlap are equivalent
   mutants and are expected to survive.
+- A first mutation run of the HTTP app showed two checks that no test could
+  tell apart from their absence, because the service re-checks the size and the
+  outcome is the same: the up-front declared-length check and the streamed-body
+  cap. Both matter for memory, not for the response. Tests now measure how much
+  of the body is read (a body source that fails the test if it is read at all,
+  or if it is read far past the limit), which closes the gap.
+- The tests use Starlette's TestClient, which currently prints a deprecation
+  warning about using `httpx` and suggests another package. `pytest.ini`
+  filters that one message. Revisit when the recommended replacement is
+  checked; do not assume its details.
