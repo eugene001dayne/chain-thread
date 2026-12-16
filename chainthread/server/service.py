@@ -20,6 +20,7 @@ from typing import Any, Mapping
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ..attest.canonical import sha256_hex
+from ..attest.keys import key_id
 from ..attest.statement import attest, now_timestamp
 from ..attest.store import Store, Tx
 from ..evaluate import ContractError, contract_from_dict, evaluate, serialize_contract, serialize_violations
@@ -80,6 +81,17 @@ class Service:
         self._store = store
         self._key = signing_key
         self._version = version
+
+    def health(self) -> dict:
+        """Prove the database is reachable and report what this server signs with."""
+        with self._store.reader() as con:
+            con.execute("SELECT 1").fetchone()
+            version = con.execute("PRAGMA user_version").fetchone()[0]
+        return {
+            "database": "ok",
+            "schema_version": version,
+            "signing_key_id": key_id(self._key.public_key()),
+        }
 
     # ------------------------------------------------------------------ chains
 
