@@ -77,6 +77,9 @@ def test_the_route_surface_is_exactly_what_was_decided(client):
         ("POST", "/envelopes"), ("GET", "/envelopes/{envelope_id}"),
         ("GET", "/chains/{chain_id}/envelopes"), ("POST", "/envelopes/{envelope_id}/validate"),
         ("GET", "/violations"),
+        ("GET", "/.well-known/chainthread-keys"), ("GET", "/chains/{chain_id}/attestations"),
+        ("GET", "/attestations/{chain_id}/{seq}"), ("GET", "/chains/{chain_id}/head"),
+        ("GET", "/chains/{chain_id}/bundle"), ("GET", "/chains/{chain_id}/verify"), ("POST", "/verify"),
     }
 
 
