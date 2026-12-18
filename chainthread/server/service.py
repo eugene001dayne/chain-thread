@@ -26,6 +26,7 @@ from ..attest.store import Store, Tx
 from ..evaluate import ContractError, contract_from_dict, evaluate, serialize_contract, serialize_violations
 from ..pii import PIIError, scan_payload
 from ..version import __version__
+from .errors import ServiceError
 from .rawjson import RequestJSONError, loads_request, member_bytes
 
 __all__ = ["MAX_BODY_BYTES", "MAX_PAYLOAD_DEPTH", "Service", "ServiceError"]
@@ -39,14 +40,6 @@ _ENVELOPE_FIELDS = {
 }
 _ENVELOPE_REQUIRED = {"chain_id", "sender_id", "sender_role", "receiver_id", "receiver_role", "payload", "summary"}
 _STATUS_FOR = {"block": "blocked", "escalate": "escalate", "log_and_proceed": "log_and_proceed"}
-
-
-class ServiceError(Exception):
-    """A request problem, carrying the HTTP status it should become."""
-
-    def __init__(self, status: int, code: str, message: str):
-        super().__init__(message)
-        self.status, self.code, self.message = status, code, message
 
 
 def _text(value: Any, name: str, *, max_len: int = 256, min_len: int = 1) -> str:
@@ -81,6 +74,13 @@ class Service:
         self._store = store
         self._key = signing_key
         self._version = version
+
+    @property
+    def proofs(self):
+        """Attestation reading and verification, sharing this store and key."""
+        from .proofs import ProofService  # imported here to avoid a cycle
+
+        return ProofService(self._store, self._key)
 
     def health(self) -> dict:
         """Prove the database is reachable and report what this server signs with."""

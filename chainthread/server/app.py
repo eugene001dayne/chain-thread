@@ -24,9 +24,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..version import __version__
 from .rawjson import RequestJSONError, loads_request
-from .service import MAX_BODY_BYTES, Service, ServiceError
+from .errors import ServiceError
+from .service import MAX_BODY_BYTES, Service
 
-__all__ = ["create_app"]
+__all__ = ["VERIFY_MAX_BODY_BYTES", "create_app"]
+
+VERIFY_MAX_BODY_BYTES = 10 * 1024 * 1024
 
 log = logging.getLogger("chainthread")
 
@@ -70,7 +73,7 @@ def _error(status: int, code: str, message: str, **extra: Any) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message, **extra}}, status_code=status)
 
 
-async def _read_body(request: Request) -> bytes:
+async def _read_body(request: Request, limit: int = MAX_BODY_BYTES) -> bytes:
     """Read the request body as bytes, refusing anything over the size limit
     without buffering it (so a huge upload cannot exhaust memory)."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -79,16 +82,16 @@ async def _read_body(request: Request) -> bytes:
     declared = request.headers.get("content-length")
     if declared is not None:
         try:
-            too_big = int(declared) > MAX_BODY_BYTES
+            too_big = int(declared) > limit
         except ValueError:
             raise ServiceError(400, "bad_content_length", "Content-Length is not a number") from None
         if too_big:
-            raise ServiceError(413, "body_too_large", f"body exceeds {MAX_BODY_BYTES} bytes")
+            raise ServiceError(413, "body_too_large", f"body exceeds {limit} bytes")
     chunks, total = [], 0
     async for chunk in request.stream():
         total += len(chunk)
-        if total > MAX_BODY_BYTES:
-            raise ServiceError(413, "body_too_large", f"body exceeds {MAX_BODY_BYTES} bytes")
+        if total > limit:
+            raise ServiceError(413, "body_too_large", f"body exceeds {limit} bytes")
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -100,6 +103,7 @@ def create_app(service: Service) -> FastAPI:
         description="Verifiable agent handoffs: every evaluation is signed and hash-chained.",
     )
     app.state.service = service
+    proofs = service.proofs
 
     # ---------------------------------------------------------------- errors
 
@@ -184,5 +188,42 @@ def create_app(service: Service) -> FastAPI:
     @app.get("/violations")
     def list_violations(chain_id: str | None = None, limit: int = 100, offset: int = 0):
         return service.list_violations(chain_id, limit=limit, offset=offset)
+
+    # ------------------------------------------------- attestations and proofs
+
+    @app.get("/.well-known/chainthread-keys")
+    def public_keys():
+        """The public keys that verify this server's attestations (a JWK set)."""
+        return proofs.public_jwks()
+
+    @app.get("/chains/{chain_id}/attestations")
+    def list_attestations(chain_id: str, after_seq: int = 0, limit: int = 100):
+        return proofs.list_attestations(chain_id, after_seq=after_seq, limit=limit)
+
+    @app.get("/attestations/{chain_id}/{seq}")
+    def get_attestation(chain_id: str, seq: int):
+        return proofs.get_attestation(chain_id, seq)
+
+    @app.get("/chains/{chain_id}/head")
+    def chain_head(chain_id: str):
+        """A freshly signed checkpoint. Save it somewhere the server cannot
+        alter, and later pass it as the pinned head to prove nothing was removed."""
+        return proofs.head(chain_id)
+
+    @app.get("/chains/{chain_id}/bundle")
+    def chain_bundle(chain_id: str):
+        """Everything needed to verify the chain offline."""
+        return proofs.bundle(chain_id)
+
+    @app.get("/chains/{chain_id}/verify")
+    def verify_stored_chain(chain_id: str, pinned_seq: int | None = None, pinned_hash: str | None = None):
+        return proofs.verify_stored(chain_id, pinned_seq=pinned_seq, pinned_hash=pinned_hash)
+
+    @app.post("/verify")
+    async def verify(request: Request):
+        """Verify an envelope, a chain or a bundle you submit. Failures are
+        reported as {"ok": false, ...} with status 200."""
+        raw = await _read_body(request, VERIFY_MAX_BODY_BYTES)
+        return await run_in_threadpool(proofs.verify, loads_request(raw))
 
     return app

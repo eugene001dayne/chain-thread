@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-16 (after Step 5d).
+Last updated: 2026-12-17 (after Step 5e).
 
 ## Where the project is
 
@@ -26,6 +26,10 @@ not yet been switched to the new core (that is Step 5).
 | `chainthread/server/rawjson.py` | Reads request bodies as raw bytes; exact payload bytes (Step 5c) |
 | `chainthread/server/service.py` | Domain service: chains, envelopes, evaluations, attestations (Step 5c) |
 | `chainthread/server/app.py` | FastAPI app over the service: chains, envelopes, validate, violations, health (Step 5d) |
+| `chainthread/attest/checkpoint.py` | Signed chain head (checkpoint): build, issue, strict parse, verify (Step 5e) |
+| `chainthread/server/proofs.py` | Attestation reading, bundles, heads and verification (Step 5e) |
+| `chainthread/server/errors.py` | `ServiceError` (moved out of service.py) |
+| `docs/proofs.md` | How to prove a chain: endpoints, trust rule, checkpoints, bundles |
 | `pytest.ini` | Test discovery (`tests/`) and one warning filter |
 | `tests/` | One test file per module; `tests/vectors/attestation-v1.json` golden vectors |
 | `docs/attestation-v1.md` | The attestation format, rules, verification order |
@@ -33,23 +37,22 @@ not yet been switched to the new core (that is Step 5).
 | `docs/decisions.md` | Master decision log |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 528 (526 passed and 2 skipped on Windows; the two skipped check
+Test count: 623 (621 passed and 2 skipped on Windows; the two skipped check
 Linux file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. 5e: the live attestation and verification routes: list a chain's
-   attestations, fetch one, the signed head, an offline-verifiable bundle,
-   `POST /verify`, and the public-key route.
-2. 5f: API key auth, closed CORS, startup checks, bind to localhost, a run
-   command (`python -m chainthread.server`).
-3. 5g: PII routes; remove the old Supabase code and the routes that are not
+1. 5f: API key auth, closed CORS, startup checks, bind to localhost, and a
+   run command (`python -m chainthread.server`). The key routes and `/verify`
+   decide whether they stay open (decision to record).
+2. 5g: PII routes; remove the old Supabase code and the routes that are not
    part of the first release.
-4. Step 6: standalone offline verifier command.
-5. Step 7/8: README, keywords, packaging, changelog, version 0.11.0, release
+3. Step 6: standalone offline verifier command (reads a bundle, trusts only
+   keys you give it).
+4. Step 7/8: README, keywords, packaging, changelog, version 0.11.0, release
    workflows with provenance (PyPI trusted publishing + attestations; npm
    staged publish with provenance, human approval with 2FA).
-6. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
+5. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
    Agents SDK and LangGraph adapters, MCP server and registry listing,
    OpenTelemetry spans, port the unported features.
 
@@ -78,8 +81,8 @@ Linux file permission bits). Every module was also mutation-tested.
   cannot be erased (decision API12); a redaction design is open work.
 - `Store.chains()` (attestation chains) is easy to confuse with the `chains`
   table the service uses; consider renaming.
-- The new HTTP app (`chainthread/server/app.py`) exists but is NOT SAFE TO
-  EXPOSE (no auth yet) and has no run command; the old `main.py` still runs
+- The new HTTP app (`chainthread/server/app.py`, now including the proof
+  routes) exists but is NOT SAFE TO EXPOSE (no auth yet) and has no run command; the old `main.py` still runs
   the old behaviour.
 - Starlette's TestClient prints a deprecation warning about `httpx`; filtered
   in `pytest.ini`; revisit (see decisions.md verification notes).

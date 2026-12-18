@@ -94,6 +94,13 @@ Format: **ID** (date) Decision. *Why.* Detail: where to read more.
   record instead of raising; keys may rotate along a chain; timestamps are not
   part of validity; truncation and rewritten history are caught only against
   a pinned head recorded outside the system.
+- **A15** (2026-12-17) A signed head ("checkpoint") is an in-toto Statement in
+  a DSSE envelope with its own predicate type
+  (`.../chain-thread/checkpoint/v1`), built with the same rules as an
+  attestation (canonical bytes, strict parse, signature first, `kid` match).
+  *Why:* reuse the reviewed machinery instead of inventing a second signed
+  format; distinct predicate types stop one being mistaken for the other.
+  Details: `docs/proofs.md`.
 
 ## Storage (details: `docs/storage.md`, decisions S1-S6)
 
@@ -206,6 +213,31 @@ Format: **ID** (date) Decision. *Why.* Detail: where to read more.
   body and then run the service in a thread pool. *Why:* SQLite calls block
   (the database syncs to disk on every commit), so they must not run on the
   event loop.
+- **V1** (2026-12-17) Keys inside a submitted bundle or chain are never
+  trusted automatically. A verifier trusts its configured keys (the server's
+  own, including retired keys) or keys the caller names in `trusted_keys`.
+  *Why:* otherwise an attacker could submit a forged chain with their own key
+  and have it verify. A test builds exactly that attack and confirms it fails.
+- **V2** (2026-12-17) Verification failures are reported as HTTP 200 with
+  `{"ok": false, "error": {index, code, message}}`; only a malformed request
+  is a 4xx. *Why:* the request was valid and the answer is "this does not
+  verify"; a client can always read `ok`.
+- **V3** (2026-12-17) `GET /chains/{id}/verify` (the server checking itself)
+  is documented as proving storage integrity, not the operator's honesty. The
+  strong guarantee needs a checkpoint saved outside the server (`docs/proofs.md`).
+- **API23** (2026-12-17) A bundle is `{bundle_version: 1, chain_id,
+  created_at, attestations, checkpoint, keys}` and holds at most 5,000
+  attestations; longer chains are paged. `POST /verify` accepts at most 10 MiB
+  and 5,000 records. *Why:* bounded memory; the larger body limit is only for
+  this route.
+- **API24** (2026-12-17) Each `GET /chains/{id}/head` signs a fresh checkpoint;
+  nothing is stored. The server publishes its keys at
+  `/.well-known/chainthread-keys`, including retired keys, so records signed
+  before a key rotation still verify. *Why:* a checkpoint is only useful when
+  the owner saves it; the server need not remember it.
+- **API25** (2026-12-17) Attestation views compute `record_hash` from the
+  signed payload bytes, never from the database column. Damaged stored data
+  is reported as a generic 500 `integrity_error`.
 
 ## Contract evaluation (details: `chainthread/evaluate.py`)
 
@@ -293,3 +325,9 @@ checker. Pinned to the original by 12 recorded outputs.
   warning about using `httpx` and suggests another package. `pytest.ini`
   filters that one message. Revisit when the recommended replacement is
   checked; do not assume its details.
+- The proof routes were checked with an independent Node.js program (standard
+  library only) against a bundle from the running service: all signatures,
+  canonical forms, sequence numbers, hash links, the key id thumbprint and the
+  checkpoint matched. 21 deliberate breakages of the checkpoint module, the
+  proof service and the routes were all caught by tests; one (bundle chain id
+  not enforced) was only caught after a test was added for it.
