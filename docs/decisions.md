@@ -56,6 +56,12 @@ Format: **ID** (date) Decision. *Why.* Detail: where to read more.
   documentation and a memory transfer so a newcomer can take over. A living
   `docs/STATUS.md` is updated every step so nothing depends on recall.
 
+- **P9** (2026-12-18) The memory transfer is `docs/HANDOFF.md`, written at the end
+  of Step 5e because the working chat had become very long and context was at
+  risk. It is public, contains no secrets or personal data, and is refreshed at
+  each major milestone. *Why:* the owner needs to continue in a new chat
+  without losing context; the repository, not any chat, is the memory.
+
 ## Canonical JSON and keys
 
 - **C1** (2026-12-11) Canonical JSON follows RFC 8785 for a restricted subset
