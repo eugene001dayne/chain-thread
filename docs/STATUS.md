@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-17 (after Step 5e).
+Last updated: 2026-12-18 (after Step 5e). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
@@ -30,6 +30,7 @@ not yet been switched to the new core (that is Step 5).
 | `chainthread/server/proofs.py` | Attestation reading, bundles, heads and verification (Step 5e) |
 | `chainthread/server/errors.py` | `ServiceError` (moved out of service.py) |
 | `docs/proofs.md` | How to prove a chain: endpoints, trust rule, checkpoints, bundles |
+| `docs/HANDOFF.md` | Complete handoff and memory transfer for a new chat or person |
 | `pytest.ini` | Test discovery (`tests/`) and one warning filter |
 | `tests/` | One test file per module; `tests/vectors/attestation-v1.json` golden vectors |
 | `docs/attestation-v1.md` | The attestation format, rules, verification order |
@@ -86,6 +87,11 @@ Linux file permission bits). Every module was also mutation-tested.
   the old behaviour.
 - Starlette's TestClient prints a deprecation warning about `httpx`; filtered
   in `pytest.ini`; revisit (see decisions.md verification notes).
+
+- Full test runs on the owner's Windows machine are slow and erratic (30 s to
+  161 s over the last six runs; about 3 s in the assistant's sandbox). Run
+  `python -m pytest -q --durations=10` and paste the output so the cause can
+  be found (see HANDOFF section 11).
 
 ## How to resume
 
