@@ -34,7 +34,7 @@ from .statement import Record, parse_statement, record_hash
 
 __all__ = ["ChainConflict", "SCHEMA_VERSION", "Store", "StoreError", "Tx"]
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class StoreError(RuntimeError):
@@ -140,7 +140,42 @@ _V2_STATEMENTS = [
     for verb in ("UPDATE", "DELETE")
 ]
 
-_MIGRATIONS = {1: _V1_STATEMENTS, 2: _V2_STATEMENTS}
+# Version 3 (API26): API keys for the HTTP server. Only a SHA-256 hash of each
+# key is stored. This is an ordinary rowid table on purpose: rows are never
+# deleted, so the rowid grows with each insert and gives the creation order
+# (timestamps alone can tie). Keys are never deleted; the only allowed change is to revoke
+# one, once.
+_V3_STATEMENTS = [
+    """
+    CREATE TABLE api_keys (
+        key_id     TEXT PRIMARY KEY CHECK (length(key_id) = 12),
+        key_hash   TEXT NOT NULL UNIQUE CHECK (length(key_hash) = 64),
+        label      TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        revoked_at TEXT
+    )
+    """,
+    """
+    CREATE TRIGGER api_keys_no_delete BEFORE DELETE ON api_keys
+    BEGIN
+        SELECT RAISE(ABORT, 'api keys cannot be deleted; revoke them instead');
+    END
+    """,
+    """
+    CREATE TRIGGER api_keys_revoke_only BEFORE UPDATE ON api_keys
+    WHEN NEW.key_id IS NOT OLD.key_id
+      OR NEW.key_hash IS NOT OLD.key_hash
+      OR NEW.label IS NOT OLD.label
+      OR NEW.created_at IS NOT OLD.created_at
+      OR OLD.revoked_at IS NOT NULL
+      OR NEW.revoked_at IS NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'an api key can only be revoked, once');
+    END
+    """,
+]
+
+_MIGRATIONS = {1: _V1_STATEMENTS, 2: _V2_STATEMENTS, 3: _V3_STATEMENTS}
 
 
 def _now() -> str:

@@ -337,3 +337,106 @@ checker. Pinned to the original by 12 recorded outputs.
   checkpoint matched. 21 deliberate breakages of the checkpoint module, the
   proof service and the routes were all caught by tests; one (bundle chain id
   not enforced) was only caught after a test was added for it.
+
+
+## Step 5f: authentication, CORS, startup and the run command (decided 2026-12-22)
+
+API5 set the goals; these entries record how they were met. Details for users:
+`docs/running.md`.
+
+- **API26** API keys. A key is `ctk_` plus 43 URL-safe characters (32 random
+  bytes). It is shown once, when created, and only its SHA-256 hash is stored
+  in a new `api_keys` table (schema version 3: `key_id` is the first 12 hex
+  characters of the hash and serves as the public handle, `key_hash` is unique,
+  plus `label`, `created_at`, `revoked_at`). Keys cannot be deleted, and the
+  only allowed change is to revoke one, once (triggers). A key is looked up on
+  every request, so revocation is immediate; every active key is compared with
+  `hmac.compare_digest` without stopping at the first match. *Why:* a random
+  256-bit key does not need a slow hash; deleting keys would hide that they
+  existed; a "last used" column was rejected because it turns every read into a
+  disk-syncing write (slow on Windows). Versions 1 and 2 databases are upgraded
+  in place. Keys are listed in creation order, taken from the table's rowid
+  (rows are never deleted, so it only grows). A first version sorted by
+  timestamp and then by the random id; timestamps have millisecond resolution,
+  two keys made in the same millisecond came back in random order, and a CI run
+  on Linux caught it. The test now freezes the clock to force the tie.
+- **API27** Which routes need a key. All of them except a pinned list,
+  `OPEN_ROUTES`: `GET /`, `GET /health`, `GET /.well-known/chainthread-keys`
+  (public information only). This includes `POST /verify`: it costs CPU and
+  accepts 10 MiB, and verification without the server is available offline.
+  Authentication runs before routing and before any body is read, so unknown
+  paths and wrong methods also get 401 without a key (no route enumeration). A
+  missing, malformed, unknown or revoked key all give the same 401
+  (`unauthorized`, `WWW-Authenticate: Bearer`). The key is read only from the
+  `Authorization` header (not the query string or cookies); two such headers
+  are refused. `create_app` requires the key store, so an unauthenticated app
+  cannot be built by accident. The interactive documentation is off by default
+  and, when switched on, `/docs`, `/redoc` and `/openapi.json` are open (they
+  describe routes, not data); the OpenAPI description declares the bearer
+  scheme. A test pins the open list and checks every registered route.
+- **API28** CORS is closed by default: no CORS middleware, so browsers block
+  cross-origin reads. Allowed origins come from configuration and must be
+  exactly `scheme://host[:port]`; a wildcard, `null`, a path or a trailing
+  slash is refused (also by `create_app` itself). Credentials are never
+  allowed (the key travels in a header, not a cookie); methods are GET and
+  POST; headers are Authorization and Content-Type. Middleware order, outer to
+  inner: safe headers, CORS, authentication. A browser preflight carries no
+  key, so CORS answers it before authentication, and a refusal is still
+  readable by an allowed origin.
+- **API29** Run command and settings. `python -m chainthread.server` starts the
+  server; `keys create|list|revoke` manage keys (the key is shown once, so
+  losing it must not mean losing the data). Settings come from flags or
+  environment variables (`CHAINTHREAD_HOME`, `_HOST`, `_PORT`,
+  `_CORS_ORIGINS`, `_DOCS`, `_ALLOW_REMOTE`); a flag wins. Default address
+  `127.0.0.1:8765` (8765 chosen to avoid the commonly used 8000). Flags cannot
+  be abbreviated, so `--allow` cannot silently mean `--allow-remote`. A boolean
+  that is not recognised is an error, not "false". The first key is printed
+  once with `print`, never through logging. uvicorn is started without its
+  server header. Exit codes: 0 success, 1 a key command could not do what was
+  asked, 2 refused to start.
+- **API30** Startup refuses to run, with a one-line message, when: a setting is
+  invalid; the address is not loopback and `--allow-remote` was not given (also
+  warns that plain HTTP does not encrypt keys); the data folder cannot be
+  created or written; the database cannot be opened or migrated (including
+  one from a newer version); the signing key is damaged (never replaced); or
+  every API key is revoked. Settings are checked before the disk is touched.
+  The first key is created only when no key has ever existed, so revoking
+  everything is a deliberate act that must be undone deliberately.
+- **API31** More security headers on every response: `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src
+  'none'; frame-ancestors 'none'` (not on the documentation pages when they are
+  switched on, because they load scripts).
+- **API32** A data folder that ChainThread creates is made owner-only (mode
+  0700) on systems that have permission bits. An existing folder is left as it
+  is. On Windows the bits are not enforced, as with the key file (K2).
+- **API33** Deliberately not done, with reasons. No TLS: put a reverse proxy in
+  front if you listen beyond loopback. No rate limiting: keys carry 256 bits,
+  so guessing is not feasible, and the default is local only. No Host-header
+  allowlist: a web page that reaches the port through DNS rebinding still
+  has no key. No key expiry, no per-key permissions and no scoping of keys to
+  chains: every key has full access. The id of the key used is available to
+  the request but is not recorded in attestations. Each of these is possible
+  later work.
+
+Verification notes for 5f:
+
+- 92 deliberate breakages of the new and changed code (key checks, the open
+  list, header parsing, middleware order, CORS settings, security headers,
+  every startup refusal, the CLI's exit codes and output, the database
+  triggers and constraints) were run against the tests. Six were first missed
+  and showed missing tests, now added: which CORS request headers and methods
+  are allowed, and five database protections (rewriting a label, hash,
+  creation time or id while revoking, the key id and hash length checks, and
+  duplicate hashes). One survivor is an equivalent mutant: serving `/docs`
+  without `/openapi.json` changes nothing, because FastAPI registers its
+  documentation pages only when both are set. Two of my own mutants were
+  defective (one changed nothing, one broke the syntax) and were redone.
+- Correction found by CI (2026-12-22): the key-listing order bug above. My
+  repeated local runs never hit it because each key took longer than a
+  millisecond to create. Reproduced first with a frozen clock (the new test
+  failed on the old code), then fixed. Running the other new tests with the
+  clock frozen found no further dependence on timestamps.
+- A real server process was started and driven with `curl` on Linux: refusal
+  without a key, success with the key, same refusal for a wrong key, no server
+  header, a second start printing no new key, and the remote-address refusal.
+  Windows has not been tried by hand.

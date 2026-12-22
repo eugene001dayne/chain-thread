@@ -1,7 +1,8 @@
 """The ChainThread HTTP app (FastAPI), a thin layer over `Service`.
 
-NOT SAFE TO EXPOSE YET: authentication, CORS policy and startup checks arrive
-in the next steps (decision API5). Until then the app is only built by tests.
+Every route needs an API key (`Authorization: Bearer <key>`) except the pinned
+list in `OPEN_ROUTES` (decisions API26 to API31). Cross-origin browser access is
+closed unless origins are configured, and never a wildcard.
 
 Behaviour decided in docs/decisions.md:
   * request bodies are read as raw bytes (API7) with a size limit (API8)
@@ -13,23 +14,43 @@ Behaviour decided in docs/decisions.md:
 from __future__ import annotations
 
 import logging
-from typing import Any, Literal
+import re
+from typing import Any, Iterable, Sequence
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.cors import CORSMiddleware
 
 from ..version import __version__
+from .auth import ApiKeys, BearerAuthMiddleware
 from .rawjson import RequestJSONError, loads_request
 from .errors import ServiceError
 from .service import MAX_BODY_BYTES, Service
 
-__all__ = ["VERIFY_MAX_BODY_BYTES", "create_app"]
+__all__ = ["DOC_ROUTES", "OPEN_ROUTES", "VERIFY_MAX_BODY_BYTES", "check_origins", "create_app"]
 
 VERIFY_MAX_BODY_BYTES = 10 * 1024 * 1024
+
+# The only routes that work without an API key (API27). They expose nothing
+# but public information. Pinned by a test: adding a route here is a decision.
+OPEN_ROUTES = frozenset({
+    ("GET", "/"),
+    ("GET", "/health"),
+    ("GET", "/.well-known/chainthread-keys"),
+})
+
+# Open only when the server is started with documentation enabled (API27).
+DOC_ROUTES = frozenset({("GET", "/docs"), ("GET", "/redoc"), ("GET", "/openapi.json")})
+
+_ORIGIN_RE = re.compile(
+    r"(?P<scheme>https?)://(?P<host>[a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\])(:(?P<port>[0-9]{1,5}))?"
+)
 
 log = logging.getLogger("chainthread")
 
@@ -73,6 +94,26 @@ def _error(status: int, code: str, message: str, **extra: Any) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message, **extra}}, status_code=status)
 
 
+def check_origins(origins: Iterable[str]) -> tuple[str, ...]:
+    """Validate browser origins allowed to call the API (API28).
+
+    Each must be scheme://host[:port] with no path, no trailing slash and no
+    wildcard. Returns them lowercased, without duplicates. Raises ValueError.
+    """
+    checked: list[str] = []
+    for origin in origins:
+        text = origin.strip().lower() if isinstance(origin, str) else ""
+        match = _ORIGIN_RE.fullmatch(text)
+        if match is None or (match["port"] is not None and not 1 <= int(match["port"]) <= 65535):
+            raise ValueError(
+                f"invalid CORS origin {origin!r}: use scheme://host[:port], "
+                "for example http://localhost:3000 (no wildcard, no path, no trailing slash)"
+            )
+        if text not in checked:
+            checked.append(text)
+    return tuple(checked)
+
+
 async def _read_body(request: Request, limit: int = MAX_BODY_BYTES) -> bytes:
     """Read the request body as bytes, refusing anything over the size limit
     without buffering it (so a huge upload cannot exhaust memory)."""
@@ -96,14 +137,43 @@ async def _read_body(request: Request, limit: int = MAX_BODY_BYTES) -> bytes:
     return b"".join(chunks)
 
 
-def create_app(service: Service) -> FastAPI:
+def create_app(
+    service: Service,
+    *,
+    api_keys: ApiKeys,
+    cors_origins: Sequence[str] = (),
+    enable_docs: bool = False,
+) -> FastAPI:
+    """Build the app. `api_keys` is required: there is no way to build an
+    unauthenticated app (API26). CORS stays closed unless `cors_origins` is
+    given; the interactive documentation is off unless `enable_docs` (API27)."""
+    origins = check_origins(cors_origins)
     app = FastAPI(
         title="ChainThread",
         version=__version__,
         description="Verifiable agent handoffs: every evaluation is signed and hash-chained.",
+        docs_url="/docs" if enable_docs else None,
+        redoc_url="/redoc" if enable_docs else None,
+        openapi_url="/openapi.json" if enable_docs else None,
+        swagger_ui_oauth2_redirect_url=None,
     )
     app.state.service = service
     proofs = service.proofs
+    open_routes = OPEN_ROUTES | (DOC_ROUTES if enable_docs else frozenset())
+
+    def openapi() -> dict:
+        if app.openapi_schema is None:
+            schema = get_openapi(
+                title=app.title, version=app.version, description=app.description, routes=app.routes
+            )
+            schema.setdefault("components", {}).setdefault("securitySchemes", {})["bearerAuth"] = {
+                "type": "http", "scheme": "bearer", "description": "A ChainThread API key (ctk_...)",
+            }
+            schema["security"] = [{"bearerAuth": []}]
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = openapi
 
     # ---------------------------------------------------------------- errors
 
@@ -133,18 +203,36 @@ def create_app(service: Service) -> FastAPI:
         log.exception("unhandled error on %s %s", request.method, request.url.path)
         return _error(500, "internal_error", "Internal server error")
 
-    @app.middleware("http")
     async def safe_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if not (enable_docs and ("GET", request.scope["path"]) in DOC_ROUTES):
+            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
         return response
+
+    # Middleware order: the one added last runs first. Authentication is the
+    # innermost, so it runs after CORS (a browser preflight carries no key)
+    # and its refusals still get the safe headers and CORS headers (API28).
+    app.add_middleware(BearerAuthMiddleware, api_keys=api_keys, open_routes=open_routes)
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(origins),
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type"],
+            allow_credentials=False,
+            max_age=600,
+        )
+    app.add_middleware(BaseHTTPMiddleware, dispatch=safe_headers)
 
     # ---------------------------------------------------------------- routes
 
     @app.get("/")
     def root():
-        return {"name": "ChainThread", "version": __version__, "docs": "/docs"}
+        return {"name": "ChainThread", "version": __version__, "docs": "/docs" if enable_docs else None}
 
     @app.get("/health")
     def health():

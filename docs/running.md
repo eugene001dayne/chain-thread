@@ -1,0 +1,105 @@
+# Running ChainThread locally
+
+Status: implemented 2026-12-22 (Step 5f). Decisions: API26 to API33 in
+`decisions.md`. Tested on Linux (including a real server process driven with
+`curl`); not yet run on Windows by hand, only through the test suite.
+
+ChainThread runs on your own machine. There is no hosted service.
+
+## Start it
+
+```bash
+python -m chainthread.server
+```
+
+The first time, it creates the data folder, the database, the signing key and
+**one API key**, and prints that key once:
+
+```
+ChainThread created your first API key. It is shown ONCE and cannot be recovered:
+
+    ctk_...
+
+Send it with every request as:  Authorization: Bearer <key>
+```
+
+Copy it now. Only a hash is stored, so it cannot be shown again. If you lose
+it, make another (below); you do not lose any data.
+
+By default it listens on `http://127.0.0.1:8765`, so only programs on your own
+computer can reach it.
+
+## Call it
+
+Every route needs the key, except `GET /`, `GET /health` and
+`GET /.well-known/chainthread-keys` (public information only).
+
+```bash
+KEY=ctk_...                                   # the key you were shown
+curl -s http://127.0.0.1:8765/health          # open: no key needed
+curl -s -X POST http://127.0.0.1:8765/chains \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"name": "my first chain"}'
+```
+
+A missing, malformed, unknown or revoked key all get the same answer:
+`401` with `{"error": {"code": "unauthorized", ...}}` and
+`WWW-Authenticate: Bearer`. Keys are read from the `Authorization` header only,
+never from the address or a cookie.
+
+## Manage keys
+
+```bash
+python -m chainthread.server keys create --label "ci robot"   # shown once
+python -m chainthread.server keys list                        # never shows secrets
+python -m chainthread.server keys revoke <key id>             # works immediately
+```
+
+Keys are never deleted, only revoked, so the list is a permanent record. If you
+revoke every key the server refuses to start until you run `keys create`; it
+will not quietly make one for you. All keys have the same access.
+
+## Settings
+
+Each setting can be given as a flag or an environment variable. A flag wins.
+Put `--home` and the other flags before `keys`.
+
+| Flag | Environment variable | Default |
+|------|----------------------|---------|
+| `--home FOLDER` | `CHAINTHREAD_HOME` | `~/.chainthread` |
+| `--host ADDRESS` | `CHAINTHREAD_HOST` | `127.0.0.1` |
+| `--port N` | `CHAINTHREAD_PORT` | `8765` |
+| `--cors-origin ORIGIN` (repeat) | `CHAINTHREAD_CORS_ORIGINS` (comma separated) | none |
+| `--docs` | `CHAINTHREAD_DOCS` (`1` or `true`) | off |
+| `--allow-remote` | `CHAINTHREAD_ALLOW_REMOTE` (`1` or `true`) | off |
+
+The data folder holds `chainthread.db` and `signing_key.pem`. **Back up both
+and keep the key private**: the key file is not encrypted (on Windows its
+permissions are not enforced, so it relies on your user profile).
+
+### Browsers (CORS)
+
+A web page on another origin cannot call the server unless you list that
+origin: `--cors-origin http://localhost:3000`. An origin is `scheme://host[:port]`
+with no path and no trailing slash. A wildcard (`*`) is refused. Credentials
+and cookies are never allowed; pages send the key in the header.
+
+### Interactive documentation
+
+Off by default. `--docs` serves `/docs`, `/redoc` and `/openapi.json` without a
+key (they describe the routes and contain no data); the Authorize button takes
+your key.
+
+### Listening on other machines
+
+Anything other than `127.0.0.1`, `::1` or `localhost` is refused unless you
+add `--allow-remote`. The server speaks plain HTTP, so **API keys travel
+unencrypted**: put a TLS reverse proxy in front before you expose it. There is
+no rate limiting and no Host-header check (see API33).
+
+## When it refuses to start
+
+It prints one line and exits with code 2 if the settings are invalid, the data
+folder is not writable, the database cannot be opened (including one from a
+newer ChainThread), the signing key is damaged (it is never replaced), or every
+API key is revoked.
