@@ -62,12 +62,12 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 807 passed, 4 skipped on Windows (811 elsewhere)
+python -m pytest -q      # expect 808 passed, 4 skipped on Windows (812 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 811
-(807 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 812
+(808 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -260,7 +260,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-22; 811 tests in total, 807 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-22; 812 tests in total, 808 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -278,7 +278,7 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/server/service.py` (435) | Chains, envelopes, evaluations, attestations in one transaction; re-validation; violations; health | `test_server_service.py` 75 |
 | `chainthread/server/proofs.py` (262) | Keys (JWKS), attestation reads, heads, bundles, verification | `test_server_proofs.py` 43 |
 | `chainthread/server/errors.py` (11) | `ServiceError` | (covered) |
-| `chainthread/server/auth.py` (163) | API keys (hash only, revoke only) and the pure-ASGI bearer middleware | `test_server_auth.py` 104 |
+| `chainthread/server/auth.py` (163) | API keys (hash only, revoke only) and the pure-ASGI bearer middleware | `test_server_auth.py` 105 |
 | `chainthread/server/app.py` (317) | FastAPI app: routes, pinned `OPEN_ROUTES`, one error shape, body limits, CORS, security headers | `test_server_app.py` 30, `test_server_app_proofs.py` 12 |
 | `chainthread/server/startup.py` (193) | Settings from flags and environment, startup checks, bind guard, builds the app | `test_server_startup.py` 58 |
 | `chainthread/server/cli.py` (140), `__main__.py` (8) | `python -m chainthread.server` and `keys create/list/revoke` | `test_server_cli.py` 25 |

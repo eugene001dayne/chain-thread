@@ -355,7 +355,11 @@ API5 set the goals; these entries record how they were met. Details for users:
   256-bit key does not need a slow hash; deleting keys would hide that they
   existed; a "last used" column was rejected because it turns every read into a
   disk-syncing write (slow on Windows). Versions 1 and 2 databases are upgraded
-  in place.
+  in place. Keys are listed in creation order, taken from the table's rowid
+  (rows are never deleted, so it only grows). A first version sorted by
+  timestamp and then by the random id; timestamps have millisecond resolution,
+  two keys made in the same millisecond came back in random order, and a CI run
+  on Linux caught it. The test now freezes the clock to force the tie.
 - **API27** Which routes need a key. All of them except a pinned list,
   `OPEN_ROUTES`: `GET /`, `GET /health`, `GET /.well-known/chainthread-keys`
   (public information only). This includes `POST /verify`: it costs CPU and
@@ -427,6 +431,11 @@ Verification notes for 5f:
   without `/openapi.json` changes nothing, because FastAPI registers its
   documentation pages only when both are set. Two of my own mutants were
   defective (one changed nothing, one broke the syntax) and were redone.
+- Correction found by CI (2026-12-22): the key-listing order bug above. My
+  repeated local runs never hit it because each key took longer than a
+  millisecond to create. Reproduced first with a frozen clock (the new test
+  failed on the old code), then fixed. Running the other new tests with the
+  clock frozen found no further dependence on timestamps.
 - A real server process was started and driven with `curl` on Linux: refusal
   without a key, success with the key, same refusal for a wrong key, no server
   header, a second start printing no new key, and the remote-address refusal.

@@ -171,6 +171,17 @@ def test_entries_list_keys_without_hashes_oldest_first(api_keys):
     assert entries[0]["revoked_at"] is not None and entries[1]["revoked_at"] is None
 
 
+def test_keys_made_in_the_same_millisecond_are_still_listed_in_creation_order(api_keys, monkeypatch):
+    # Timestamps have millisecond resolution, so two keys can share one. A CI
+    # run once listed such keys in random order (they were sorted by time, then
+    # by their random id). Freeze the clock to force the tie, with enough keys
+    # that a random order is all but certain to differ.
+    monkeypatch.setattr(auth_module, "now_timestamp", lambda: "2026-12-22T00:00:00.000Z")
+    made = [api_keys.create(f"k{i}")[0] for i in range(8)]
+    assert [e["key_id"] for e in api_keys.entries()] == made
+    assert [e["label"] for e in api_keys.entries()] == [f"k{i}" for i in range(8)]
+
+
 def test_counts(api_keys):
     assert api_keys.counts() == (0, 0)
     first_id, _ = api_keys.create("a")

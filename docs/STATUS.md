@@ -43,7 +43,7 @@ removed in Step 5g.
 | `tests/` | One test file per module; `tests/vectors/attestation-v1.json` golden vectors |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 811 (807 passed and 4 skipped on Windows; the skipped ones check
+Test count: 812 (808 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
@@ -116,7 +116,7 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 807 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 808 passed, 4 skipped on Windows
 python -m chainthread.server         # first start prints your API key once
 ```
 

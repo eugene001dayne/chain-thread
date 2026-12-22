@@ -141,7 +141,9 @@ _V2_STATEMENTS = [
 ]
 
 # Version 3 (API26): API keys for the HTTP server. Only a SHA-256 hash of each
-# key is stored. Keys are never deleted; the only allowed change is to revoke
+# key is stored. This is an ordinary rowid table on purpose: rows are never
+# deleted, so the rowid grows with each insert and gives the creation order
+# (timestamps alone can tie). Keys are never deleted; the only allowed change is to revoke
 # one, once.
 _V3_STATEMENTS = [
     """
@@ -151,7 +153,7 @@ _V3_STATEMENTS = [
         label      TEXT NOT NULL,
         created_at TEXT NOT NULL,
         revoked_at TEXT
-    ) WITHOUT ROWID
+    )
     """,
     """
     CREATE TRIGGER api_keys_no_delete BEFORE DELETE ON api_keys

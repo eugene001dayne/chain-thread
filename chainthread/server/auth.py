@@ -113,10 +113,10 @@ class ApiKeys:
         return "revoked"
 
     def entries(self) -> list[dict[str, Any]]:
-        """Every key ever made, oldest first. Never includes the hash."""
+        """Every key ever made, in creation order. Never includes the hash."""
         with self._store.reader() as con:
             rows = con.execute(
-                "SELECT key_id, label, created_at, revoked_at FROM api_keys ORDER BY created_at, key_id"
+                "SELECT key_id, label, created_at, revoked_at FROM api_keys ORDER BY rowid"
             ).fetchall()
         return [dict(row) for row in rows]
 
