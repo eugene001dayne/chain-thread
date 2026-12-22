@@ -9,6 +9,7 @@ from chainthread.attest.keys import generate_private_key, key_id
 from chainthread.attest.store import Store
 from chainthread.server import app as app_module
 from chainthread.server.app import VERIFY_MAX_BODY_BYTES, create_app
+from chainthread.server.auth import ApiKeys
 from chainthread.server.service import MAX_BODY_BYTES, Service
 
 JSON = {"content-type": "application/json"}
@@ -24,9 +25,17 @@ def store(tmp_path):
     return Store(tmp_path / "ct.db")
 
 
+def authed_client(store, key):
+    """A client for a fresh app over `store`, carrying a valid API key."""
+    api_keys = ApiKeys(store)
+    secret = api_keys.create("tests")[1]
+    app = create_app(Service(store, key, version="0.11.0-test"), api_keys=api_keys)
+    return TestClient(app, headers={"Authorization": f"Bearer {secret}"}, raise_server_exceptions=False)
+
+
 @pytest.fixture()
 def client(store, key):
-    return TestClient(create_app(Service(store, key, version="0.11.0-test")), raise_server_exceptions=False)
+    return authed_client(store, key)
 
 
 @pytest.fixture()
@@ -135,7 +144,7 @@ def test_verify_has_its_own_size_limit(client, monkeypatch):
 
 
 def test_an_attacker_bundle_with_its_own_key_is_refused_over_http(client, tmp_path):
-    attacker = TestClient(create_app(Service(Store(tmp_path / "a.db"), generate_private_key())))
+    attacker = authed_client(Store(tmp_path / "a.db"), generate_private_key())
     cid = attacker.post("/chains", json={"name": "forged"}).json()["chain_id"]
     attacker.post("/envelopes", content=json.dumps({
         "chain_id": cid, "sender_id": "a", "sender_role": "r", "receiver_id": "b", "receiver_role": "s",

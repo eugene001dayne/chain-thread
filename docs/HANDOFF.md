@@ -1,6 +1,6 @@
 # ChainThread: handoff and memory transfer
 
-Written: 2026-12-18, at the end of Step 5e. Read this first, then
+Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-22 for Step 5f. Read this first, then
 `docs/STATUS.md` (what is done and next) and `docs/decisions.md` (every
 decision with its reasons). This file is committed to a public repository and
 deliberately contains no secrets and no personal data. Keep it that way.
@@ -62,12 +62,14 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 621 passed, 2 skipped on Windows (623 elsewhere)
+python -m pytest -q      # expect 807 passed, 4 skipped on Windows (811 elsewhere)
 ```
 
-If Step 5e's pull request (branch `feat/proof-routes`) is not merged yet,
-merge it first. The tests in `main` should then total 623 (621 passed and 2
-skipped on Windows).
+Steps 5e and 5f are merged by pull request; if the latest step's pull request
+is not merged yet, merge it first. The tests in `main` should then total 811
+(807 passed and 4 skipped on Windows). To try the server:
+`python -m chainthread.server` (it prints an API key once; see
+`docs/running.md`).
 
 ---
 
@@ -98,8 +100,8 @@ later, offline, without trusting the server.
   in the repo are at version 0.10.0). The rebuilt release is planned as 0.11.0.
 - Owner's environment: Windows, **Git Bash (MINGW64)** as the terminal (the
   owner asked for Git Bash, not PowerShell), VS Code, Python 3.14.6 in a
-  venv at `.venv` inside the repo, GitHub Actions CI. (A Node.js installer was
-  seen in the owner's downloads; whether Node is installed was not checked.)
+  venv at `.venv` inside the repo, GitHub Actions CI. (Node v24.22.1 and npm
+  11.19.1 are installed, as of 2026-12-22.)
   Packages seen in the venv: fastapi 0.168, starlette 1.10, pydantic 2.14,
   httpx 0.29, cryptography 51.0.1, pytest 9.2.
 - The assistant's sandbox (not the owner's machine) runs Python 3.12 and
@@ -253,10 +255,12 @@ canonical.py   strict_json.py   keys.py            (pure building blocks)
         store.py                                   (SQLite: append-only, atomic)
 evaluate.py  pii.py                                (pure: contract + PII engines)
 server/rawjson.py  server/service.py  server/proofs.py   (domain layer)
+server/auth.py                                     (API keys, bearer middleware)
 server/app.py                                      (HTTP over FastAPI)
+server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of this handoff; 623 tests in total)
+**Module map** (lines and tests as of 2026-12-22; 811 tests in total, 807 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -267,20 +271,23 @@ server/app.py                                      (HTTP over FastAPI)
 | `chainthread/attest/statement.py` (345) | The attestation record: build, strict parse, `verify_record`, timestamps | `test_attest_statement.py` 83 |
 | `chainthread/attest/chain.py` (182) | Chain verification: sequence, links, pinned head, first-break result, continuation | `test_attest_chain.py` 39 |
 | `chainthread/attest/checkpoint.py` (147) | Signed chain head ("checkpoint"): build, issue, parse, verify | `test_attest_checkpoint.py` 40 |
-| `chainthread/attest/store.py` (336) | SQLite store, schema v2, versioned migrations, atomic append | `test_attest_store.py` 29 |
+| `chainthread/attest/store.py` (369) | SQLite store, schema v3 (adds `api_keys`), versioned migrations, atomic append | `test_attest_store.py` 29 |
 | `chainthread/evaluate.py` (247) | Contract engine (pure), strict contract parsing, stored-bytes serialization | `test_evaluate.py` 64 |
 | `chainthread/pii.py` (200) | PII detect/redact (pure) | `test_pii_engine.py` 40 |
 | `chainthread/server/rawjson.py` (110) | Reads request bodies as raw bytes; exact bytes of the `payload` member | `test_server_rawjson.py` 25 |
-| `chainthread/server/service.py` (435) | Chains, envelopes, evaluations, attestations in one transaction; re-validation; violations; health | `test_server_service.py` 74 |
+| `chainthread/server/service.py` (435) | Chains, envelopes, evaluations, attestations in one transaction; re-validation; violations; health | `test_server_service.py` 75 |
 | `chainthread/server/proofs.py` (262) | Keys (JWKS), attestation reads, heads, bundles, verification | `test_server_proofs.py` 43 |
 | `chainthread/server/errors.py` (11) | `ServiceError` | (covered) |
-| `chainthread/server/app.py` (229) | FastAPI app: routes, one error shape, body limits, headers | `test_server_app.py` 30, `test_server_app_proofs.py` 12 |
+| `chainthread/server/auth.py` (163) | API keys (hash only, revoke only) and the pure-ASGI bearer middleware | `test_server_auth.py` 104 |
+| `chainthread/server/app.py` (317) | FastAPI app: routes, pinned `OPEN_ROUTES`, one error shape, body limits, CORS, security headers | `test_server_app.py` 30, `test_server_app_proofs.py` 12 |
+| `chainthread/server/startup.py` (193) | Settings from flags and environment, startup checks, bind guard, builds the app | `test_server_startup.py` 58 |
+| `chainthread/server/cli.py` (140), `__main__.py` (8) | `python -m chainthread.server` and `keys create/list/revoke` | `test_server_cli.py` 25 |
 | `chainthread/version.py` | `__version__ = "0.11.0.dev0"` (recorded in every attestation) | |
 | `tests/vectors/attestation-v1.json` | Golden vectors (RFC 8032 test key, two chained records) for other languages | used by statement and chain tests |
 | `pytest.ini` | `testpaths = tests`; filters one TestClient deprecation warning | |
 | `.github/workflows/ci.yml` | Tests on ubuntu and windows, Python 3.12 and 3.14 | |
 
-**Database (schema version 2, file `chainthread.db`, default under
+**Database (schema version 3, file `chainthread.db`, default under
 `~/.chainthread/`, or `$CHAINTHREAD_HOME`)**
 
 - `attestations(chain_id, seq, record_hash, prev, kid, issued_at, envelope,
@@ -295,8 +302,11 @@ server/app.py                                      (HTTP over FastAPI)
   violations BLOB, result, on_fail, created_at)`: `(chain_id, seq)` is a
   foreign key to `attestations`. `trigger` is `create` or `revalidate`.
 - All of `chains`, `envelopes`, `evaluations` are append-only (triggers).
+- `api_keys(key_id, key_hash, label, created_at, revoked_at)`: only a SHA-256
+  hash of each key; rows cannot be deleted and the only change allowed is
+  revoking a key, once (triggers).
 - WAL mode, `synchronous=FULL`, `busy_timeout` 30 s, one connection per
-  operation, writers use `BEGIN IMMEDIATE`. `PRAGMA user_version` = 2.
+  operation, writers use `BEGIN IMMEDIATE`. `PRAGMA user_version` = 3.
   Migrations are applied in one transaction; a newer database is refused.
 
 **Data flow of `POST /envelopes`**
@@ -358,10 +368,15 @@ predicate: { chainId, seq, issuedAt, kid }
 
 ## 7. The HTTP API
 
-Base: the app from `chainthread.server.app.create_app(service)`. **Not safe to
-expose until authentication exists (Step 5f); no run command exists yet.**
-Every response has `Cache-Control: no-store` and `X-Content-Type-Options:
-nosniff`. Every error is `{"error": {"code", "message"}}` (422 query errors
+Base: `python -m chainthread.server` (default `http://127.0.0.1:8765`), built
+by `chainthread.server.app.create_app(service, api_keys=...)`. **Every route
+needs `Authorization: Bearer <key>` except `GET /`, `GET /health` and
+`GET /.well-known/chainthread-keys`** (the pinned `OPEN_ROUTES`); a missing or
+bad key gives 401 `unauthorized`. CORS is closed unless origins are
+configured, and `/docs` is off unless `--docs` is given. See `docs/running.md`.
+Every response has `Cache-Control: no-store`, `X-Content-Type-Options:
+nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a strict
+`Content-Security-Policy`. Every error is `{"error": {"code", "message"}}` (422 query errors
 add `problems`). Create routes return 200.
 
 | Method and path | Purpose |
@@ -473,6 +488,12 @@ One line each; reasons and details are in `docs/decisions.md`.
   documentation-only body models. **API22** threadpool for blocking calls.
   **API23** bundle format and limits. **API24** fresh checkpoint per call,
   JWKS with retired keys. **API25** record hash from payload, integrity errors.
+  **API26** API keys, hash only, revoke only (schema v3). **API27** pinned
+  open routes, auth before routing, uniform 401, docs off by default.
+  **API28** CORS closed by default, no wildcard, no credentials. **API29** run
+  command, settings, `keys` commands. **API30** startup refusals and the bind
+  guard. **API31** more security headers. **API32** owner-only data folder.
+  **API33** what is deliberately not done (TLS, rate limits, key scopes).
 - **V1** bundle keys never auto-trusted. **V2** failures are 200 with
   `ok:false`. **V3** self-verification limits.
 - **E1-E8** contract engine changes (booleans, floats, fail-closed unknown
@@ -528,10 +549,12 @@ key thumbprint, checkpoint) without any ChainThread code.
 
 ## 11. Current state, known issues and risks
 
-**State**: Steps 1 to 5e are built and tested. The cryptographic core,
-local storage, contract and PII engines, domain service, HTTP app and the
-proof routes exist. The **old `main.py` still exists** and is the only thing
-with a run command; the new app has none and has **no authentication**.
+**State**: Steps 1 to 5f are built and tested. The cryptographic core,
+local storage, contract and PII engines, domain service, HTTP app, proof
+routes, API-key authentication, CORS, startup checks and the run command
+(`python -m chainthread.server`) exist. The **old `main.py` still exists**
+(removed in 5g) but is no longer the only thing you can run. Not yet done: the
+PII routes, legacy removal, the offline verifier, packaging and release.
 
 **Known issues and open items**
 
@@ -539,15 +562,21 @@ with a run command; the new app has none and has **no authentication**.
    took 30 s, 119 s, 39 s, 67 s, 103 s and 161 s (earlier runs were 4 to 10 s),
    against about 3 s in the assistant's sandbox. The times are not steadily
    rising: the step that added only pure-function tests took 119 s, so machine
-   load or file scanning is more likely than test count. Cause unknown; disk
-   syncs on every SQLite commit (`synchronous=FULL`) are a suspect. Diagnose
-   with `python -m pytest -q --durations=10`. If syncs are confirmed, make
+   load or file scanning is more likely than test count. A `--durations` run
+   (2026-12-22, 152 s total) showed the slowest ten tests add up to only about
+   22 s: concurrency and store tests at 3 to 5 s, and fixtures that create a
+   few chains at about 1.3 s, so the cost is spread over everything that
+   commits to SQLite. Cause still unproven; suspects are the disk sync on every
+   commit (`synchronous=FULL`), opening and closing a WAL database per
+   operation, and antivirus scanning. A timing script outside the repo
+   (`s5f_diag_sqlite_timing.py`) separates them. If syncs are confirmed, make
    tests use a lighter sync mode through a test-only override (a
    `conftest.py` monkeypatch of a module-level default), keeping `FULL` in
    production.
-2. No authentication, CORS policy or startup checks yet (Step 5f).
-3. Legacy code (Supabase `main.py`, legacy modules imported by
-   `chainthread/__init__.py`, empty AutoGen adapter) still present. Because
+2. Done in Step 5f: authentication, CORS policy and startup checks. Limits are in API33 (no TLS, no rate limiting, no Host check, all keys equal).
+3. Legacy code (`main.py`, which talks to Supabase; four legacy modules
+   imported by `chainthread/__init__.py` that use only the standard library;
+   the empty AutoGen adapter) still present. Because
    `chainthread/__init__.py` imports the legacy modules, importing any new
    module loads them; clean this before packaging (an offline verifier must
    not pull the server).
@@ -560,9 +589,9 @@ with a run command; the new app has none and has **no authentication**.
 6. README needs a full rewrite (stray prompt text, duplicate copy).
 7. SDK gaps: Python sync-only without timeouts/retries/classifiers; JS
    CommonJS only, no types, no README.
-8. Starlette's TestClient prints a deprecation warning about using `httpx`;
-   filtered in `pytest.ini`; revisit (the replacement's details were not
-   checked).
+8. Starlette's TestClient prints a deprecation warning that says to install
+   `httpx2` instead; filtered in `pytest.ini`. Check what that package is on
+   PyPI before adopting it.
 9. One GitHub Actions run showed a warning annotation that was never read.
 10. Privacy deletion: history tables are append-only, so a payload cannot be
     erased. Needs a redaction/tombstone design that keeps digests verifiable.
@@ -575,36 +604,21 @@ with a run command; the new app has none and has **no authentication**.
     table used by the service; consider renaming.
 15. Branch hygiene: delete merged branches; enable "automatically delete head
     branches" on GitHub.
+16. Source and docs in the repository archive use CRLF line endings; only
+    `tests/vectors/**` is LF. No general end-of-line policy yet (decide in
+    Step 7).
+17. The server has been run by hand only on Linux (a real process driven with
+    `curl`); Windows is covered by the test suite only.
 
 ---
 
 ## 12. Roadmap with acceptance criteria
 
-**Step 5f: authentication, CORS, startup, run command** (next)
+**Step 5f: authentication, CORS, startup, run command** (done 2026-12-22)
 
-Design to implement (decide and record details as API26 onward):
-
-- API keys: random 32 bytes, shown once with a recognisable prefix (for
-  example `ctk_...`), stored only as a SHA-256 hash (high-entropy keys do not
-  need a slow hash), compared in constant time, with created/revoked
-  timestamps (schema v3 migration, table `api_keys`). A first start creates
-  one key and prints it once. Header: `Authorization: Bearer <key>`;
-  failures are 401 `unauthorized` with `WWW-Authenticate: Bearer`.
-- Open routes: `/`, `/health`, `/.well-known/chainthread-keys`. Recommended:
-  everything else requires a key, including `POST /verify` (it costs CPU and
-  accepts 10 MiB); verification without the server is available offline.
-  Record the final choice.
-- CORS closed by default; allowed origins from configuration; never a
-  wildcard together with credentials.
-- Startup checks: data folder writable, database opens and migrates, signing
-  key loads (created if missing), refuse to start otherwise. Bind to
-  `127.0.0.1` by default; binding elsewhere requires an explicit flag and an
-  API key.
-- Settings from environment (`CHAINTHREAD_HOME`, host, port, CORS origins);
-  run command `python -m chainthread.server`.
-- Tests: pinned list of open routes, missing/invalid/revoked keys, constant-
-  time comparison use, CORS preflight, bind guard, key shown once, startup
-  refusals. Mutation-test each.
+Decisions API26 to API33; user guide `docs/running.md`. Summary: API keys
+(`ctk_...`, hash only, revoke only, shown once), pinned open routes, uniform
+401, CORS closed by default, startup refusals, bind guard, `keys` commands.
 
 **Step 5g: PII routes and legacy removal**
 
@@ -673,7 +687,11 @@ The owner requires provenance on both registries.
   needs npm CLI 11.15.0 or newer; a trusted publisher can be restricted to
   stage-only; OIDC cannot approve a stage; the workflow runs
   `npm stage publish --provenance`; provenance carries over on approval.
-  This is why the owner says npm can only be staged from GitHub Actions.
+  Checked again 2026-12-22 against the npm documentation: staged publishing is
+  generally available, needs npm 11.15.0 or newer and Node 22.14.0 or newer,
+  and `npm stage publish` can also be run locally (the docs recommend CI). The
+  claim that `--provenance` applies to the staged command, and that provenance
+  needs CI, is still unverified.
 - To verify when building the workflows (not yet checked): how npm matches
   `repository` in `package.json` for a repository with `sdk-js` in a
   subfolder (the field has a `directory` option), the exact approval flow
@@ -683,7 +701,9 @@ The owner requires provenance on both registries.
   verifiable, DSSE, in-toto, A2A, MCP, compliance, audit trail, local-first)
   and classifiers; the existing JS keywords are only
   `ai, agents, handoff, multi-agent, protocol`.
-- Old hosted-URL defaults in the SDKs (`chain-thread.onrender.com`) must go.
+- Old hosted-URL defaults (`chain-thread.onrender.com`) must go: both SDKs,
+  both adapters (`crewai`, `langchain`), the `sdk-js/package.json` homepage
+  and the README.
 
 ---
 
@@ -741,6 +761,9 @@ A new assistant must not treat these as facts.
 - That adversarial regex patterns cannot stall the server: only length limits
   exist.
 - The cause of the slow test runs on the owner's machine.
+- Running `python -m chainthread.server` on Windows (only Linux was tried by
+  hand), and what the `httpx2` package named in the Starlette warning is.
+- That versions 0.10.0 are what is live on PyPI and npm (not looked up).
 - That branch protection on `main` is enabled.
 - Behaviour on Linux of the two permission tests on the owner's machine (they
   are skipped on Windows; they pass in the assistant's sandbox and in CI).

@@ -39,6 +39,9 @@ protection is the signatures, the hash chain, and a pinned chain head
    A database from a newer ChainThread is refused rather than misread.
 7. **Corruption is loud.** If the stored columns disagree with the signed
    envelope when appending, the store raises instead of building on it.
+8. **API keys are stored as hashes** (schema version 3). The `api_keys` table
+   holds a SHA-256 hash, never the key. Rows cannot be deleted, and the only
+   change allowed is revoking a key, once (triggers).
 
 ## Decision log
 
@@ -50,3 +53,4 @@ protection is the signatures, the hash chain, and a pinned chain head
 | S4 | The builder callback runs inside the write lock. | Signing needs the final `seq` and `prev`; reading them outside the lock would allow forks. |
 | S5 | Triggers enforce append-only and contiguity. | Cheap protection against bugs, in addition to the cryptographic guarantees. |
 | S6 | The envelope is stored as compact JSON text. | The envelope is unsigned packaging; the signed payload bytes inside it are preserved exactly. |
+| S7 | API keys live in the same database, as hashes only, revoke-only. | One file to back up; the same atomic transactions; keys cannot silently disappear (API26). |

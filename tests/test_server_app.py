@@ -9,9 +9,10 @@ from chainthread.attest import dsse
 from chainthread.attest.canonical import sha256_hex
 from chainthread.attest.keys import generate_private_key, key_id
 from chainthread.attest.statement import parse_statement
-from chainthread.attest.store import Store
+from chainthread.attest.store import SCHEMA_VERSION, Store
 from chainthread.server import app as app_module
 from chainthread.server.app import create_app
+from chainthread.server.auth import ApiKeys
 from chainthread.server.service import MAX_BODY_BYTES, Service
 
 JSON = {"content-type": "application/json"}
@@ -33,8 +34,14 @@ def service(store, key):
 
 
 @pytest.fixture()
-def client(service):
-    return TestClient(create_app(service), raise_server_exceptions=False)
+def api_key(store):
+    return ApiKeys(store).create("tests")[1]
+
+
+@pytest.fixture()
+def client(service, store, api_key):
+    app = create_app(service, api_keys=ApiKeys(store))
+    return TestClient(app, headers={"Authorization": f"Bearer {api_key}"}, raise_server_exceptions=False)
 
 
 @pytest.fixture()
@@ -69,7 +76,7 @@ def assert_error(response, status, code):
 # ---------- the API surface ----------
 
 def test_the_route_surface_is_exactly_what_was_decided(client):
-    paths = client.get("/openapi.json").json()["paths"]
+    paths = client.app.openapi()["paths"]
     surface = {(method.upper(), path) for path, item in paths.items() for method in item}
     assert surface == {
         ("GET", "/"), ("GET", "/health"),
@@ -84,7 +91,7 @@ def test_the_route_surface_is_exactly_what_was_decided(client):
 
 
 def test_request_bodies_are_documented(client):
-    paths = client.get("/openapi.json").json()["paths"]
+    paths = client.app.openapi()["paths"]
     chain_schema = paths["/chains"]["post"]["requestBody"]["content"]["application/json"]["schema"]
     envelope_schema = paths["/envelopes"]["post"]["requestBody"]["content"]["application/json"]["schema"]
     assert chain_schema["required"] == ["name"]
@@ -97,13 +104,13 @@ def test_request_bodies_are_documented(client):
 
 def test_root(client):
     body = client.get("/").json()
-    assert body["name"] == "ChainThread" and body["docs"] == "/docs"
+    assert body["name"] == "ChainThread" and body["docs"] is None
 
 
 def test_health_reports_the_database_and_signing_key(client, key):
     body = client.get("/health").json()
     assert body == {
-        "status": "ok", "database": "ok", "schema_version": 2,
+        "status": "ok", "database": "ok", "schema_version": SCHEMA_VERSION,
         "signing_key_id": key_id(key.public_key()),
     }
 

@@ -401,7 +401,7 @@ def test_an_evaluation_needs_a_real_attestation(svc, store, chain):
 
 
 def test_a_fresh_database_is_at_the_current_schema(store):
-    assert rows(store, "PRAGMA user_version")[0][0] == SCHEMA_VERSION == 2
+    assert rows(store, "PRAGMA user_version")[0][0] == SCHEMA_VERSION == 3
 
 
 def test_a_version_1_database_is_upgraded_and_keeps_its_attestations(tmp_path, key):
@@ -424,23 +424,40 @@ def test_a_version_1_database_is_upgraded_and_keeps_its_attestations(tmp_path, k
     con.close()
 
     upgraded = Store(path)
-    assert rows(upgraded, "PRAGMA user_version")[0][0] == 2
+    assert rows(upgraded, "PRAGMA user_version")[0][0] == SCHEMA_VERSION
     assert upgraded.head("legacy").seq == 1
     assert upgraded.verify("legacy", trusted(key)).ok
     names = {r[0] for r in rows(upgraded, "SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert {"attestations", "chains", "envelopes", "evaluations"} <= names
+    assert {"attestations", "chains", "envelopes", "evaluations", "api_keys"} <= names
+
+
+def test_a_version_2_database_is_upgraded_with_its_data_and_gains_api_keys(tmp_path, key):
+    path = tmp_path / "v2.db"
+    con = sqlite3.connect(path)
+    for target in (1, 2):
+        for statement in _MIGRATIONS[target]:
+            con.execute(statement)
+    con.execute("PRAGMA user_version = 2")
+    con.execute("INSERT INTO chains VALUES ('c1', 'old', '', '{}', '2026-12-15T00:00:00.000Z')")
+    con.commit()
+    con.close()
+
+    upgraded = Store(path)
+    assert rows(upgraded, "PRAGMA user_version")[0][0] == SCHEMA_VERSION
+    assert rows(upgraded, "SELECT chain_id FROM chains")[0][0] == "c1"
+    assert rows(upgraded, "SELECT COUNT(*) FROM api_keys")[0][0] == 0
 
 
 def test_reopening_a_current_database_changes_nothing(store, key):
     Service(store, key).create_chain({"name": "n"})
     again = Store(store.path)
-    assert rows(again, "PRAGMA user_version")[0][0] == 2
+    assert rows(again, "PRAGMA user_version")[0][0] == SCHEMA_VERSION
     assert rows(again, "SELECT COUNT(*) FROM chains")[0][0] == 1
 
 
 def test_a_database_from_the_future_is_refused(store):
     con = sqlite3.connect(store.path)
-    con.execute("PRAGMA user_version = 3")
+    con.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
     con.close()
     with pytest.raises(StoreError, match="newer"):
         Store(store.path)

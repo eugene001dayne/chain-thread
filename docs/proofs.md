@@ -1,8 +1,9 @@
 # Proving a chain: endpoints, bundles and checkpoints
 
 Status: implemented 2026-12-17 (`chainthread/server/proofs.py`,
-`chainthread/attest/checkpoint.py`). Authentication is added in a later step;
-the examples below show the routes, not the final auth headers.
+`chainthread/attest/checkpoint.py`). Every route except `/`, `/health` and `/.well-known/chainthread-keys` needs an API
+key (`Authorization: Bearer <key>`, see `docs/running.md`); the examples below
+leave the header out for brevity.
 
 ## What you can ask the server
 
