@@ -36,6 +36,13 @@ __all__ = ["ChainConflict", "SCHEMA_VERSION", "Store", "StoreError", "Tx"]
 
 SCHEMA_VERSION = 3
 
+# How hard SQLite syncs to disk on every commit. FULL is what production uses:
+# a committed attestation survives a power cut. The tests lower it for speed
+# through tests/conftest.py (decision S8); nothing else should change it.
+DEFAULT_SYNCHRONOUS = "FULL"
+SYNCHRONOUS = DEFAULT_SYNCHRONOUS
+_SYNC_MODES = ("OFF", "NORMAL", "FULL", "EXTRA")
+
 
 class StoreError(RuntimeError):
     """The database is unusable or was modified outside ChainThread."""
@@ -271,7 +278,9 @@ class Store:
         try:
             con.execute("PRAGMA busy_timeout = 30000")
             con.execute("PRAGMA journal_mode = WAL")
-            con.execute("PRAGMA synchronous = FULL")
+            if SYNCHRONOUS not in _SYNC_MODES:
+                raise StoreError(f"unknown synchronous mode {SYNCHRONOUS!r}")
+            con.execute(f"PRAGMA synchronous = {SYNCHRONOUS}")
             con.execute("PRAGMA foreign_keys = ON")
             yield con
         finally:

@@ -54,3 +54,4 @@ protection is the signatures, the hash chain, and a pinned chain head
 | S5 | Triggers enforce append-only and contiguity. | Cheap protection against bugs, in addition to the cryptographic guarantees. |
 | S6 | The envelope is stored as compact JSON text. | The envelope is unsigned packaging; the signed payload bytes inside it are preserved exactly. |
 | S7 | API keys live in the same database, as hashes only, revoke-only. | One file to back up; the same atomic transactions; keys cannot silently disappear (API26). |
+| S8 | The sync mode is a module constant, FULL in production; the tests lower it. | Disk syncs cost about 100 ms per write on the owner's machine; durability is a production property, pinned by a test (decisions.md). |
