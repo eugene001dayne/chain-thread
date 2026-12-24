@@ -87,6 +87,7 @@ def test_the_route_surface_is_exactly_what_was_decided(client):
         ("GET", "/.well-known/chainthread-keys"), ("GET", "/chains/{chain_id}/attestations"),
         ("GET", "/attestations/{chain_id}/{seq}"), ("GET", "/chains/{chain_id}/head"),
         ("GET", "/chains/{chain_id}/bundle"), ("GET", "/chains/{chain_id}/verify"), ("POST", "/verify"),
+        ("POST", "/pii/scan"), ("POST", "/pii/redact"),
     }
 
 
@@ -94,6 +95,10 @@ def test_request_bodies_are_documented(client):
     paths = client.app.openapi()["paths"]
     chain_schema = paths["/chains"]["post"]["requestBody"]["content"]["application/json"]["schema"]
     envelope_schema = paths["/envelopes"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    scan_schema = paths["/pii/scan"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    redact_schema = paths["/pii/redact"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    assert scan_schema["required"] == ["payload"] and redact_schema["required"] == ["payload"]
+    assert set(scan_schema["properties"]) == {"payload", "redact"} and set(redact_schema["properties"]) == {"payload"}
     assert chain_schema["required"] == ["name"]
     assert set(envelope_schema["required"]) == {
         "chain_id", "sender_id", "sender_role", "receiver_id", "receiver_role", "summary", "payload",

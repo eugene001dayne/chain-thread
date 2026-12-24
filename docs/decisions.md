@@ -466,3 +466,45 @@ Verification notes for 5f:
   marker ignored, the wrong override) were all caught. The speedup itself was
   not measured in my sandbox, where disk syncs are nearly free; it is measured
   on the owner's machine after merging.
+
+## Step 5g: PII routes and removal of the old code (decided 2026-12-22)
+
+- **API34** PII routes. `POST /pii/scan` takes `{"payload": {...}, "redact":
+  false}` and answers `{pii_detected, findings, fields_affected}` (plus
+  `redacted_payload` when `redact` is true); `POST /pii/redact` takes
+  `{"payload": {...}}` and answers `{original_fields, redacted_payload}`. They
+  are stateless: nothing is stored or attested. The answers have the same shape
+  as the original's. Both need an API key, use the strict raw-body parsing and
+  the 1 MiB limit of the other routes (API7, API8), refuse unknown fields, and
+  accept payloads nested at most 32 levels (422 `payload_too_deep`). `redact`
+  must be a real boolean. Findings mirror the payload (nested objects, and
+  lists keyed by position such as `"[0]"`) and name the kinds found, never the
+  matched text, so a scan response cannot leak what it found. Detection stays
+  heuristic (PII7). *Breaking change:* the original `/pii/redact` took the
+  payload itself as the body; it now takes `{"payload": ...}` like `/pii/scan`,
+  because a body that is the payload cannot be told apart from a request with a
+  field called `payload`, and strict unknown-field checking needs a fixed shape.
+  *Why stateless:* the point is to check data before it is handed off, and
+  keeping the data would defeat it.
+- **API35** Removal of the old code (P5). Deleted: `main.py` (the only code that
+  used Supabase), `demo.py`, `Procfile`, `render.yaml`, `.env.example`, the four
+  legacy modules `chainthread/{dlq,lineage,confidence_decay,envelope}.py`, the
+  empty `adapters/autogen_adapter.py`, and `python-dotenv` from
+  `requirements.txt` (only `main.py` used it). `chainthread/__init__.py` now
+  exports only `__version__`; importing the package loads nothing else, so the
+  offline verifier will not pull in the server (tests check this in a fresh
+  interpreter). Everything removed stays available at the git tag
+  `legacy-before-5g`, created from `main` before the deletion is merged. Not
+  brought back in the first release (P5): the dead letter queue, lineage,
+  confidence decay, the old envelope helpers, analytics, responses, webhooks,
+  human review, the registry, reputation, the dashboard, rollback snapshots, the
+  bridge routes and the policy-envelope route. Left in place on purpose: the
+  `adapters/` (langchain, crewai) and both SDKs still target the removed hosted
+  API (no key, hosted default URL, a signing route that no longer exists); they
+  still import, a note in `adapters/__init__.py` says so, and they are rewritten
+  with the client in Step 7 and after.
+- Verification of 5g: 18 deliberate breakages of the PII validation and routes
+  and of the package layout; one was first missed (the redact route accepting a
+  stray `redact` field) and a test now covers it. The old behaviour was already
+  pinned by the PII engine's recorded outputs (PII1 to PII7), which this step did
+  not touch.

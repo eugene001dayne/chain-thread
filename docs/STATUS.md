@@ -1,15 +1,16 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-22 (after Step 5f and the test-speed step). Full memory transfer: `docs/HANDOFF.md`.
+Last updated: 2026-12-22 (after Step 5g). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
 ChainThread is being rebuilt as a local-first, verifiable handoff and
 compliance-attestation service. The cryptographic core, local storage, the
 engines, the domain service, the HTTP app with proof routes, API-key
-authentication and a run command (`python -m chainthread.server`) are built
-and tested. The old Supabase-based `main.py` still exists next to them and is
-removed in Step 5g.
+authentication, the PII routes and a run command (`python -m chainthread.server`)
+are built and tested. The old Supabase-based code is gone (kept at git tag
+`legacy-before-5g`). What remains before a first release: the offline verifier,
+the client and adapters rewrite, README, packaging and the release workflows.
 
 ## What exists
 
@@ -26,12 +27,13 @@ removed in Step 5g.
 | `chainthread/evaluate.py` | Contract evaluation engine (pure) |
 | `chainthread/pii.py` | PII detection and redaction (pure) |
 | `chainthread/version.py` | Version string recorded in every attestation |
+| `chainthread/__init__.py` | Exports only `__version__`; importing the package loads nothing else |
 | `chainthread/server/rawjson.py` | Reads request bodies as raw bytes; exact payload bytes |
 | `chainthread/server/service.py` | Domain service: chains, envelopes, evaluations, attestations |
 | `chainthread/server/proofs.py` | Attestation reading, bundles, heads and verification |
 | `chainthread/server/errors.py` | `ServiceError` |
 | `chainthread/server/auth.py` | API keys (hash only, revoke only) and the bearer-auth middleware (Step 5f) |
-| `chainthread/server/app.py` | FastAPI app: routes, pinned open-route list, CORS, headers (auth added in 5f) |
+| `chainthread/server/app.py` | FastAPI app: routes (including `/pii/scan` and `/pii/redact`), pinned open-route list, CORS, headers |
 | `chainthread/server/startup.py` | Settings and startup checks; refuses to start unsafely (5f) |
 | `chainthread/server/cli.py`, `__main__.py` | `python -m chainthread.server` and the `keys` commands (5f) |
 | `docs/running.md` | How to run it, manage keys, configure CORS, what it refuses |
@@ -44,36 +46,31 @@ removed in Step 5g.
 | `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 822 (818 passed and 4 skipped on Windows; the skipped ones check
+Test count: 884 (880 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. 5g: PII routes (`POST /pii/scan`, `/pii/redact`); remove the old Supabase
-   code, the legacy modules and the routes that are not part of the first
-   release; make `chainthread/__init__.py` light.
-2. Step 6: standalone offline verifier command (reads a bundle, trusts only
+1. Step 6: standalone offline verifier command (reads a bundle, trusts only
    keys you give it), plus a JavaScript verifier.
-3. Step 7/8: README, keywords, packaging layout, changelog, version 0.11.0,
+2. Step 7/8: README, keywords, packaging layout, changelog, version 0.11.0,
    release workflows with provenance (PyPI trusted publishing + attestations;
    npm staged publish with provenance, human approval with 2FA).
-4. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
+3. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
    Agents SDK and LangGraph adapters, MCP server and registry listing,
-   OpenTelemetry spans, port the unported features.
+   OpenTelemetry spans, port the unported features (their code is at the tag
+   `legacy-before-5g`).
 
 ## Known issues and open items
 
-- **Slow tests on the owner's Windows machine (addressed, to be measured).**
-  Full runs took 120 to 218 s there (about 5 s on Linux, about 1 minute on
-  GitHub's Windows runner). The timing script showed the cause: each write costs
-  about 127 ms with disk syncing (`synchronous=FULL`) and about 20 ms without,
-  and a persistent connection would cost about 31 ms (decision S8). The tests now
-  run with syncing off through `tests/conftest.py`; production keeps `FULL`,
-  pinned by a test. After merging, record the new full-run time here.
-- The old `main.py` is the only code that talks to Supabase. The four legacy
-  modules in `chainthread/` (`dlq`, `lineage`, `confidence_decay`, `envelope`)
-  use only the standard library, but `chainthread/__init__.py` imports them, so
-  importing any new module loads them. Removed in 5g.
+- **Slow tests on the owner's Windows machine (improved).** A full run went from
+  about 210 to 218 s down to about 107 s after decision S8 (tests run with disk
+  syncing off; production keeps `FULL`, pinned by a test). Nothing is left
+  that a single change would fix: the remaining time is spread over every
+  test (fixtures that build a database about 46 s, the tests about 51 s, in one
+  measurement taken right after a restart, so cold caches may inflate it). GitHub's
+  Windows runner takes about a minute. A persistent connection in production
+  was not adopted (S2).
 - Source and docs use CRLF line endings in the repository archive; only
   `tests/vectors/**` is LF (`.gitattributes`). There is no general end-of-line
   policy; decide one in Step 7.
@@ -84,8 +81,10 @@ POSIX file permission bits). Every module was also mutation-tested.
 - Hosted-URL defaults (`chain-thread.onrender.com`) are in both SDKs, both
   adapters (`crewai`, `langchain`), the `sdk-js/package.json` homepage and the
   README.
-- The AutoGen adapter file is empty while the adapters package imports it
-  (import fails); replace with a Microsoft Agent Framework adapter.
+- The `adapters/` (langchain, crewai) and both SDKs still target the removed hosted
+  API and are not updated for API keys; they are rewritten with the client in
+  Step 7 and after. The empty AutoGen adapter was removed in 5g; a Microsoft
+  Agent Framework adapter is planned instead.
 - The Python SDK is sync-only with no timeouts or retries and lacks
   classifiers; the JavaScript SDK is CommonJS only with no types or README.
 - Starlette's TestClient prints a deprecation warning that says to install
@@ -113,7 +112,7 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 818 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 880 passed, 4 skipped on Windows
 python -m chainthread.server         # first start prints your API key once
 ```
 

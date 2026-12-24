@@ -97,6 +97,23 @@ add `--allow-remote`. The server speaks plain HTTP, so **API keys travel
 unencrypted**: put a TLS reverse proxy in front before you expose it. There is
 no rate limiting and no Host-header check (see API33).
 
+## Check data for personal information
+
+Two routes help you look at data before handing it off. Nothing is stored or
+attested, and they need a key like everything else.
+
+```bash
+curl -s -X POST http://127.0.0.1:8765/pii/scan \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"payload": {"note": "write to alice@example.com"}, "redact": true}'
+```
+
+`/pii/scan` takes `{"payload": {...}, "redact": false}` and lists the kinds of
+personal data found, field by field (never the matched text); with `redact`
+true it also returns a redacted copy. `/pii/redact` takes `{"payload": {...}}`
+and returns the redacted copy. Detection is pattern matching, so it can miss
+things and flag harmless ones; it is a safety net, not a guarantee.
+
 ## When it refuses to start
 
 It prints one line and exits with code 2 if the settings are invalid, the data
