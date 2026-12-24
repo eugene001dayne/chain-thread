@@ -1,4 +1,9 @@
-from .dlq import DeadLetterQueue
-from .lineage import LineageGraph
-from .confidence_decay import apply_decay, check_minimum_confidence, project_decay, DecayConfig
-from .envelope import create_envelope, validate_envelope
+"""ChainThread: verifiable agent handoffs.
+
+Importing the package loads only its version, so the offline building blocks
+(`chainthread.attest.*`) never pull in the web server or its dependencies.
+"""
+
+from .version import __version__
+
+__all__ = ["__version__"]

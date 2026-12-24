@@ -1,0 +1,37 @@
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def run(code):
+    return subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)
+
+
+def test_importing_the_package_loads_nothing_but_its_version():
+    result = run(
+        "import sys, chainthread\n"
+        "print(sorted(m for m in sys.modules if m == 'chainthread' or m.startswith('chainthread.')))\n"
+        "print(chainthread.__version__)"
+    )
+    assert result.returncode == 0, result.stderr
+    modules, version = result.stdout.splitlines()
+    assert modules == "['chainthread', 'chainthread.version']"
+    assert version == __import__("chainthread").__version__
+
+
+def test_the_offline_building_blocks_do_not_pull_in_the_server():
+    result = run(
+        "import sys\n"
+        "import chainthread.attest.dsse, chainthread.attest.chain, chainthread.attest.checkpoint\n"
+        "print([m for m in sys.modules if m.startswith('chainthread.server') or m in ('fastapi', 'starlette', 'uvicorn', 'httpx')])"
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
+
+
+def test_the_adapters_package_can_be_imported():
+    result = run("import adapters; print('ok')")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "ok"

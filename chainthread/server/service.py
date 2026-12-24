@@ -24,7 +24,7 @@ from ..attest.keys import key_id
 from ..attest.statement import attest, now_timestamp
 from ..attest.store import Store, Tx
 from ..evaluate import ContractError, contract_from_dict, evaluate, serialize_contract, serialize_violations
-from ..pii import PIIError, scan_payload
+from ..pii import PIIError, redact_payload, scan_payload
 from ..version import __version__
 from .errors import ServiceError
 from .rawjson import RequestJSONError, loads_request, member_bytes
@@ -92,6 +92,46 @@ class Service:
             "schema_version": version,
             "signing_key_id": key_id(self._key.public_key()),
         }
+
+    # ------------------------------------------------------------- PII (API34)
+
+    @staticmethod
+    def _pii_payload(data: Any, allowed: set[str]) -> Mapping[str, Any]:
+        if not isinstance(data, Mapping):
+            raise ServiceError(422, "invalid_body", "body must be an object")
+        unknown = set(data) - allowed
+        if unknown:
+            raise ServiceError(422, "invalid_field", f"unknown fields: {sorted(unknown)}")
+        payload = data.get("payload")
+        if not isinstance(payload, Mapping):
+            raise ServiceError(422, "invalid_field", "payload must be an object")
+        if _max_depth(payload) > MAX_PAYLOAD_DEPTH:
+            raise ServiceError(422, "payload_too_deep", f"payload is nested deeper than {MAX_PAYLOAD_DEPTH} levels")
+        return payload
+
+    def scan_pii(self, data: Any) -> dict:
+        """Scan a payload for personal data. Nothing is stored or attested, and
+        the answer names the kinds found per field, never the matched text."""
+        payload = self._pii_payload(data, {"payload", "redact"})
+        redact = data.get("redact", False)
+        if not isinstance(redact, bool):
+            raise ServiceError(422, "invalid_field", "redact must be true or false")
+        try:
+            findings = scan_payload(payload)
+            result = {"pii_detected": bool(findings), "findings": findings, "fields_affected": list(findings)}
+            if redact:
+                result["redacted_payload"] = redact_payload(payload)
+        except PIIError as exc:  # pragma: no cover - depth already limited above
+            raise ServiceError(422, "payload_too_deep", str(exc)) from None
+        return result
+
+    def redact_pii(self, data: Any) -> dict:
+        """Return a copy of a payload with personal data replaced by placeholders."""
+        payload = self._pii_payload(data, {"payload"})
+        try:
+            return {"original_fields": list(payload), "redacted_payload": redact_payload(payload)}
+        except PIIError as exc:  # pragma: no cover - depth already limited above
+            raise ServiceError(422, "payload_too_deep", str(exc)) from None
 
     # ------------------------------------------------------------------ chains
 

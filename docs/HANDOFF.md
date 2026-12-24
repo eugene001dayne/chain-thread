@@ -1,6 +1,6 @@
 # ChainThread: handoff and memory transfer
 
-Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-22 for Step 5f. Read this first, then
+Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-22 for Steps 5f and 5g. Read this first, then
 `docs/STATUS.md` (what is done and next) and `docs/decisions.md` (every
 decision with its reasons). This file is committed to a public repository and
 deliberately contains no secrets and no personal data. Keep it that way.
@@ -62,12 +62,12 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 818 passed, 4 skipped on Windows (822 elsewhere)
+python -m pytest -q      # expect 880 passed, 4 skipped on Windows (884 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 822
-(818 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 884
+(880 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -147,7 +147,7 @@ later, offline, without trusting the server.
     classifiers; JS client is CommonJS only, no types, no README.
 11. Dependencies unpinned.
 
-**Legacy layout still in the repository (to be removed in Step 5g)**
+**Legacy layout (removed in Step 5g; the code is at git tag `legacy-before-5g`)**
 
 `main.py` (old FastAPI app), `chainthread/{__init__,confidence_decay,dlq,
 envelope,lineage}.py` (legacy modules imported by the package `__init__`),
@@ -260,7 +260,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-22; 822 tests in total, 818 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-22; 884 tests in total, 880 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -284,6 +284,8 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/server/cli.py` (140), `__main__.py` (8) | `python -m chainthread.server` and `keys create/list/revoke` | `test_server_cli.py` 25 |
 | `chainthread/version.py` | `__version__ = "0.11.0.dev0"` (recorded in every attestation) | |
 | `tests/vectors/attestation-v1.json` | Golden vectors (RFC 8032 test key, two chained records) for other languages | used by statement and chain tests |
+| `chainthread/__init__.py` | exports only `__version__`; importing the package loads nothing else | `test_package_layout.py` 3 |
+| (PII routes in `server/service.py` and `server/app.py`) | `POST /pii/scan`, `POST /pii/redact`, stateless | `test_server_pii.py` 59 |
 | `tests/conftest.py` | runs in-process tests with SQLite sync OFF (S8); marker `production_sync` opts out | `test_store_sync_mode.py` 10 |
 | `pytest.ini` | `testpaths = tests`; filters one TestClient deprecation warning | |
 | `.github/workflows/ci.yml` | Tests on ubuntu and windows, Python 3.12 and 3.14 | |
@@ -396,6 +398,8 @@ add `problems`). Create routes return 200.
 | `GET /chains/{id}/head` | freshly signed checkpoint + head |
 | `GET /chains/{id}/bundle` | portable bundle (max 5,000 attestations) |
 | `GET /chains/{id}/verify?pinned_seq&pinned_hash` | server checks its own chain (optionally against a pinned head) |
+| `POST /pii/scan` | body `{payload, redact?}`: kinds of personal data found per field (never the text); stateless |
+| `POST /pii/redact` | body `{payload}`: a redacted copy and the field names; stateless |
 | `POST /verify` | verify `{envelope}` or `{chain}` or `{bundle}`; optional `trusted_keys`, `pinned_head` or `checkpoint`, `chain_id`; always 200 with `ok` |
 
 **Envelope body** (all strict; unknown fields rejected; a top-level
@@ -416,7 +420,7 @@ review queue (HITL is not ported).
 | `/`, `/health`, `/chains`, `/envelopes`, `/envelopes/{id}`, `/chains/{id}/envelopes`, `/envelopes/{id}/validate`, `/violations` | kept, with stricter behaviour (see decisions) |
 | `POST /sign` | removed (signing is automatic) |
 | `POST /verify` | replaced by real verification |
-| `/pii/scan`, `/pii/redact` | to be ported in Step 5g (engine already done) |
+| `/pii/scan`, `/pii/redact` | ported in Step 5g; `/pii/redact` now takes `{"payload": ...}` instead of the payload itself |
 | `/dlq*`, `/lineage*`, `/analytics*`, `/envelopes/{id}/respond` and `/responses`, `/webhooks*`, `/hitl*`, `/registry*`, `/reputation*`, `/dashboard/stats`, `/checkpoints*` (old rollback snapshots), `/bridge/*`, `/envelopes/{id}/policy-envelope` | not in the first release; listed in the changelog as coming back |
 
 Terminology warning: the legacy `/checkpoints` routes were chain-state
@@ -495,6 +499,8 @@ One line each; reasons and details are in `docs/decisions.md`.
   command, settings, `keys` commands. **API30** startup refusals and the bind
   guard. **API31** more security headers. **API32** owner-only data folder.
   **API33** what is deliberately not done (TLS, rate limits, key scopes).
+  **API34** PII routes, stateless, body `{payload}`. **API35** removal of the
+  old code, light package `__init__`, git tag `legacy-before-5g`.
 - **V1** bundle keys never auto-trusted. **V2** failures are 200 with
   `ok:false`. **V3** self-verification limits.
 - **E1-E8** contract engine changes (booleans, floats, fail-closed unknown
@@ -553,9 +559,10 @@ key thumbprint, checkpoint) without any ChainThread code.
 **State**: Steps 1 to 5f are built and tested. The cryptographic core,
 local storage, contract and PII engines, domain service, HTTP app, proof
 routes, API-key authentication, CORS, startup checks and the run command
-(`python -m chainthread.server`) exist. The **old `main.py` still exists**
-(removed in 5g) but is no longer the only thing you can run. Not yet done: the
-PII routes, legacy removal, the offline verifier, packaging and release.
+(`python -m chainthread.server`) exist, and so do the PII routes. The old
+Supabase code was removed in Step 5g (git tag `legacy-before-5g`).
+`chainthread/__init__.py` exports only `__version__`. Not yet done: the offline
+verifier, the client and adapters rewrite, README, packaging and release.
 
 **Known issues and open items**
 
@@ -571,12 +578,8 @@ PII routes, legacy removal, the offline verifier, packaging and release.
    Record the new run time after merging. A persistent connection in production
    was not adopted (it would change S2).
 2. Done in Step 5f: authentication, CORS policy and startup checks. Limits are in API33 (no TLS, no rate limiting, no Host check, all keys equal).
-3. Legacy code (`main.py`, which talks to Supabase; four legacy modules
-   imported by `chainthread/__init__.py` that use only the standard library;
-   the empty AutoGen adapter) still present. Because
-   `chainthread/__init__.py` imports the legacy modules, importing any new
-   module loads them; clean this before packaging (an offline verifier must
-   not pull the server).
+3. Resolved in 5g: the legacy code is gone, so importing a new module no
+   longer loads it (tests check this in a fresh interpreter).
 4. Packaging conflict to design: the PyPI client SDK is a single module
    `chainthread.py` and the server is the package `chainthread/`. One
    distribution cannot ship both under the same name. Decide the layout in
@@ -619,11 +622,13 @@ Decisions API26 to API33; user guide `docs/running.md`. Summary: API keys
 
 **Step 5g: PII routes and legacy removal**
 
-- Port `POST /pii/scan` and `POST /pii/redact` over `chainthread/pii.py`.
-- Delete `main.py` and the legacy modules; make `chainthread/__init__.py`
-  light (version only, plus client re-exports once they exist). Update
-  `adapters/` (remove the empty AutoGen file; keep or fix langchain/crewai).
-- Keep a changelog of every breaking change (list in section 13).
+Done 2026-12-22 (decisions API34, API35): the two PII routes over
+`chainthread/pii.py`; `main.py`, `demo.py`, `Procfile`, `render.yaml`,
+`.env.example` and the four legacy modules deleted; `chainthread/__init__.py`
+exports only `__version__`; the empty AutoGen adapter removed. The langchain and
+crewai adapters and both SDKs were left alone and still target the old API
+(Step 7 and after). Keep a changelog of every breaking change (list in
+section 12, Steps 7 and 8).
 
 **Step 6: standalone offline verifier**
 
@@ -648,7 +653,8 @@ Decisions API26 to API33; user guide `docs/running.md`. Summary: API keys
   verification; top-level `on_fail` removed; strict contract and request
   validation; booleans no longer numbers; unknown assertion types rejected;
   envelopes require an existing chain; blocked envelopes are stored; API key
-  required; unported routes absent; hosted default URL removed.
+  required; unported routes absent; hosted default URL removed; `POST /pii/redact` takes
+  `{"payload": ...}`; the AutoGen adapter removed.
 - Release workflows with provenance (section 13).
 
 **After the first release**

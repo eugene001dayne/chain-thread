@@ -79,6 +79,14 @@ class _EnvelopeBody(BaseModel):
     policy_envelope: dict[str, Any] | None = None
 
 
+class _PIIBody(BaseModel):
+    payload: dict[str, Any]
+
+
+class _PIIScanBody(_PIIBody):
+    redact: bool = False
+
+
 def _body_docs(model: type[BaseModel]) -> dict:
     return {
         "requestBody": {
@@ -306,6 +314,18 @@ def create_app(
     @app.get("/chains/{chain_id}/verify")
     def verify_stored_chain(chain_id: str, pinned_seq: int | None = None, pinned_hash: str | None = None):
         return proofs.verify_stored(chain_id, pinned_seq=pinned_seq, pinned_hash=pinned_hash)
+
+    @app.post("/pii/scan", openapi_extra=_body_docs(_PIIScanBody))
+    async def pii_scan(request: Request):
+        """Scan a payload for personal data (heuristic). Stores nothing."""
+        raw = await _read_body(request)
+        return await run_in_threadpool(service.scan_pii, loads_request(raw))
+
+    @app.post("/pii/redact", openapi_extra=_body_docs(_PIIBody))
+    async def pii_redact(request: Request):
+        """Return a copy of a payload with personal data redacted. Stores nothing."""
+        raw = await _read_body(request)
+        return await run_in_threadpool(service.redact_pii, loads_request(raw))
 
     @app.post("/verify")
     async def verify(request: Request):
