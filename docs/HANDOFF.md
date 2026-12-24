@@ -62,12 +62,12 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 808 passed, 4 skipped on Windows (812 elsewhere)
+python -m pytest -q      # expect 818 passed, 4 skipped on Windows (822 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 812
-(808 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 822
+(818 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -260,7 +260,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-22; 812 tests in total, 808 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-22; 822 tests in total, 818 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -284,6 +284,7 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/server/cli.py` (140), `__main__.py` (8) | `python -m chainthread.server` and `keys create/list/revoke` | `test_server_cli.py` 25 |
 | `chainthread/version.py` | `__version__ = "0.11.0.dev0"` (recorded in every attestation) | |
 | `tests/vectors/attestation-v1.json` | Golden vectors (RFC 8032 test key, two chained records) for other languages | used by statement and chain tests |
+| `tests/conftest.py` | runs in-process tests with SQLite sync OFF (S8); marker `production_sync` opts out | `test_store_sync_mode.py` 10 |
 | `pytest.ini` | `testpaths = tests`; filters one TestClient deprecation warning | |
 | `.github/workflows/ci.yml` | Tests on ubuntu and windows, Python 3.12 and 3.14 | |
 
@@ -558,21 +559,17 @@ PII routes, legacy removal, the offline verifier, packaging and release.
 
 **Known issues and open items**
 
-1. Slow and erratic full test runs on the owner's machine: successive runs
-   took 30 s, 119 s, 39 s, 67 s, 103 s and 161 s (earlier runs were 4 to 10 s),
-   against about 3 s in the assistant's sandbox. The times are not steadily
-   rising: the step that added only pure-function tests took 119 s, so machine
-   load or file scanning is more likely than test count. A `--durations` run
-   (2026-12-22, 152 s total) showed the slowest ten tests add up to only about
-   22 s: concurrency and store tests at 3 to 5 s, and fixtures that create a
-   few chains at about 1.3 s, so the cost is spread over everything that
-   commits to SQLite. Cause still unproven; suspects are the disk sync on every
-   commit (`synchronous=FULL`), opening and closing a WAL database per
-   operation, and antivirus scanning. A timing script outside the repo
-   (`s5f_diag_sqlite_timing.py`) separates them. If syncs are confirmed, make
-   tests use a lighter sync mode through a test-only override (a
-   `conftest.py` monkeypatch of a module-level default), keeping `FULL` in
-   production.
+1. Slow full test runs on the owner's machine (120 to 218 s, against about 5 s
+   in the assistant's sandbox and about 1 minute on GitHub's Windows runner).
+   Diagnosed 2026-12-22 with `s5f_diag_sqlite_timing.py` (40 writes each, ms per
+   write): 126.8 as ChainThread does it (a connection per write, WAL, sync
+   FULL), 20.1 with sync off, 30.8 with one persistent connection, 130.6
+   without WAL. So the disk sync dominates and opening a connection per write
+   multiplies it. Fix (decision S8): the sync mode is a module constant in
+   `store.py`, FULL in production, and `tests/conftest.py` lowers it to OFF for
+   in-process tests (marker `production_sync` opts out; a test pins FULL).
+   Record the new run time after merging. A persistent connection in production
+   was not adopted (it would change S2).
 2. Done in Step 5f: authentication, CORS policy and startup checks. Limits are in API33 (no TLS, no rate limiting, no Host check, all keys equal).
 3. Legacy code (`main.py`, which talks to Supabase; four legacy modules
    imported by `chainthread/__init__.py` that use only the standard library;

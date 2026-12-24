@@ -440,3 +440,29 @@ Verification notes for 5f:
   without a key, success with the key, same refusal for a wrong key, no server
   header, a second start printing no new key, and the remote-address refusal.
   Windows has not been tried by hand.
+
+## Test speed (decided 2026-12-22)
+
+- **S8** The disk-sync mode is a module constant in `store.py`: `SYNCHRONOUS`,
+  starting at `DEFAULT_SYNCHRONOUS = "FULL"`. Production never changes it.
+  `tests/conftest.py` lowers it to `OFF` for every test that runs in the test
+  process, except tests marked `production_sync`. Programs the tests start
+  themselves (the concurrent-process test, the `python -m chainthread.server`
+  test) keep `FULL`. Unknown modes are refused before anything reaches SQLite.
+  *Why:* timing on the owner's Windows machine (`s5f_diag_sqlite_timing.py`, 40
+  writes each) gave 126.8 ms per write the way ChainThread does it, 20.1 ms with
+  sync off, 30.8 ms with one persistent connection and 130.6 ms without WAL. The
+  suite took 120 to 218 s there, about 5 s on Linux and about 1 minute on
+  GitHub's Windows runner, so the machine's disk is the cost, spread over every
+  test that commits. Surviving a power cut is a production property the tests
+  never exercised; a test pins the production default and checks that a real
+  connection uses it. *Not done:* a persistent connection in production (31 ms
+  instead of 127 ms per write) would change S2, which chose one connection per
+  operation to keep concurrent processes simple, and local volumes do not need
+  it. Revisit if write throughput ever matters.
+- Verification of S8: 8 deliberate breakages (connections ignoring the setting,
+  a production default of OFF, the setting starting at OFF, unknown modes
+  reaching SQLite, a lowercase mode accepted, the override never applied, the
+  marker ignored, the wrong override) were all caught. The speedup itself was
+  not measured in my sandbox, where disk syncs are nearly free; it is measured
+  on the owner's machine after merging.

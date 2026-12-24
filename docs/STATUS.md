@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-22 (after Step 5f). Full memory transfer: `docs/HANDOFF.md`.
+Last updated: 2026-12-22 (after Step 5f and the test-speed step). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
@@ -41,9 +41,10 @@ removed in Step 5g.
 | `docs/HANDOFF.md` | Complete handoff and memory transfer for a new chat or person |
 | `pytest.ini` | Test discovery (`tests/`) and one warning filter |
 | `tests/` | One test file per module; `tests/vectors/attestation-v1.json` golden vectors |
+| `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 812 (808 passed and 4 skipped on Windows; the skipped ones check
+Test count: 822 (818 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
@@ -62,17 +63,13 @@ POSIX file permission bits). Every module was also mutation-tested.
 
 ## Known issues and open items
 
-- **Slow tests on the owner's Windows machine.** Full runs take 120 to 160 s
-  (about 5 s on Linux). `--durations` showed the slowest tests are the
-  concurrency and store tests (3 to 5 s each) and fixtures that make a few
-  chains (about 1.3 s each), but the ten slowest add up to only about 22 s of
-  152 s, so the time is spread over everything that commits to SQLite. That
-  points at the cost of each commit or each open and close of a WAL database
-  (`synchronous=FULL` syncs to disk; every operation opens and closes its own
-  connection) or antivirus scanning, not at any one test. Not proven. A timing
-  script (`s5f_diag_sqlite_timing.py`, not part of the repo) separates the
-  causes; if syncing is confirmed, give the tests a lighter sync mode through a
-  test-only override and keep `FULL` in production.
+- **Slow tests on the owner's Windows machine (addressed, to be measured).**
+  Full runs took 120 to 218 s there (about 5 s on Linux, about 1 minute on
+  GitHub's Windows runner). The timing script showed the cause: each write costs
+  about 127 ms with disk syncing (`synchronous=FULL`) and about 20 ms without,
+  and a persistent connection would cost about 31 ms (decision S8). The tests now
+  run with syncing off through `tests/conftest.py`; production keeps `FULL`,
+  pinned by a test. After merging, record the new full-run time here.
 - The old `main.py` is the only code that talks to Supabase. The four legacy
   modules in `chainthread/` (`dlq`, `lineage`, `confidence_decay`, `envelope`)
   use only the standard library, but `chainthread/__init__.py` imports them, so
@@ -116,7 +113,7 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 808 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 818 passed, 4 skipped on Windows
 python -m chainthread.server         # first start prints your API key once
 ```
 
