@@ -20,42 +20,21 @@ from typing import Any, Mapping
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from ..attest import dsse
-from ..attest.chain import ChainHead, ChainResult, verify_chain
-from ..attest.checkpoint import issue_checkpoint, verify_checkpoint
-from ..attest.keys import InvalidKeyError, key_id, public_jwk, public_key_from_jwk
-from ..attest.statement import Record, StatementError, now_timestamp, parse_statement, verify_record
+from ..attest import bundle as bundle_module
+from ..attest.bundle import InputError, chain_response, head_dict, is_hash, verify_request
+from ..attest.chain import ChainHead, ChainResult
+from ..attest.checkpoint import issue_checkpoint
+from ..attest.keys import key_id, public_jwk
+from ..attest.statement import now_timestamp, parse_statement
 from ..attest.store import Store, StoreError
 from .errors import ServiceError
 
 __all__ = ["MAX_BUNDLE_RECORDS", "MAX_VERIFY_RECORDS", "ProofService"]
 
 MAX_BUNDLE_RECORDS = 5000
-MAX_VERIFY_RECORDS = 5000
-_HEX = "0123456789abcdef"
-_VERIFY_FIELDS = {"envelope", "chain", "bundle", "trusted_keys", "pinned_head", "checkpoint", "chain_id"}
-_BUNDLE_FIELDS = {"bundle_version", "chain_id", "created_at", "attestations", "checkpoint", "keys"}
-
-
-def _is_hash(value: Any) -> bool:
-    return isinstance(value, str) and len(value) == 64 and all(ch in _HEX for ch in value)
-
-
-def _head_dict(head: ChainHead | None) -> dict | None:
-    return None if head is None else {
-        "chain_id": head.chain_id, "seq": head.seq, "record_hash": head.record_hash,
-    }
-
-
-def _record_dict(record: Record) -> dict:
-    return {
-        "chain_id": record.chain_id, "envelope_id": record.envelope_id, "seq": record.seq,
-        "prev": record.prev, "issued_at": record.issued_at, "kid": record.kid,
-        "input_sha256": record.input_sha256, "contract_sha256": record.contract_sha256,
-        "result": record.result, "violation_count": record.violation_count,
-        "violations_sha256": record.violations_sha256,
-        "evaluator": {"name": record.evaluator_name, "version": record.evaluator_version},
-        "record_hash": record.record_hash,
-    }
+MAX_VERIFY_RECORDS = bundle_module.MAX_VERIFY_RECORDS
+_head_dict = head_dict
+_is_hash = is_hash
 
 
 class ProofService:
@@ -156,107 +135,14 @@ class ProofService:
 
     @staticmethod
     def _chain_response(mode: str, result: ChainResult, checkpoint: dict | None) -> dict:
-        error = result.error
-        return {
-            "ok": result.ok, "mode": mode, "verified": result.verified,
-            "head": _head_dict(result.head),
-            "error": None if error is None else {"index": error.index, "code": error.code, "message": error.message},
-            "checkpoint": checkpoint,
-        }
-
-    @staticmethod
-    def _keys_from(value: Any) -> dict[str, Ed25519PublicKey]:
-        if not isinstance(value, list) or not 1 <= len(value) <= 20:
-            raise ServiceError(422, "invalid_key", "trusted_keys must be a list of 1-20 public JWKs")
-        keys: dict[str, Ed25519PublicKey] = {}
-        for jwk in value:
-            try:
-                public = public_key_from_jwk(jwk)
-            except InvalidKeyError as exc:
-                raise ServiceError(422, "invalid_key", str(exc)) from None
-            keys[key_id(public)] = public
-        return keys
-
-    @staticmethod
-    def _pinned_from(data: Mapping[str, Any], trusted: Mapping[str, Ed25519PublicKey]):
-        """Returns (pinned_head, checkpoint_report). A bad checkpoint is reported, not raised."""
-        if "pinned_head" in data and "checkpoint" in data:
-            raise ServiceError(422, "invalid_request", "give pinned_head or checkpoint, not both")
-        if "pinned_head" in data:
-            pin = data["pinned_head"]
-            if (not isinstance(pin, Mapping) or set(pin) != {"chain_id", "seq", "record_hash"}
-                    or not isinstance(pin["chain_id"], str) or isinstance(pin["seq"], bool)
-                    or not isinstance(pin["seq"], int) or pin["seq"] < 1 or not _is_hash(pin["record_hash"])):
-                raise ServiceError(422, "invalid_request",
-                                   "pinned_head must be {chain_id, seq, record_hash} with a 64-character lowercase hex hash")
-            return ChainHead(pin["chain_id"], pin["seq"], pin["record_hash"]), None
-        if "checkpoint" in data:
-            return ProofService._checkpoint_head(data["checkpoint"], trusted)
-        return None, None
-
-    @staticmethod
-    def _checkpoint_head(envelope: Any, trusted: Mapping[str, Ed25519PublicKey]):
-        try:
-            checkpoint = verify_checkpoint(envelope, trusted)
-        except Exception as exc:
-            return None, {"ok": False, "error": str(exc)}
-        return checkpoint.head, {"ok": True, "seq": checkpoint.seq, "issued_at": checkpoint.issued_at,
-                                 "kid": checkpoint.kid}
+        return chain_response(mode, result, checkpoint)
 
     def verify(self, data: Any) -> dict:
-        """Verify what a caller submits. Verification failures are reported
-        as {"ok": false, ...} with HTTP 200; only a malformed REQUEST is an error."""
-        if not isinstance(data, Mapping):
-            raise ServiceError(422, "invalid_body", "body must be an object")
-        unknown = set(data) - _VERIFY_FIELDS
-        if unknown:
-            raise ServiceError(422, "invalid_field", f"unknown fields: {sorted(unknown)}")
-        modes = [m for m in ("envelope", "chain", "bundle") if m in data]
-        if len(modes) != 1:
-            raise ServiceError(422, "invalid_request", "give exactly one of envelope, chain or bundle")
-        mode = modes[0]
-        trusted = self._keys_from(data["trusted_keys"]) if "trusted_keys" in data else dict(self._trusted)
-        expected_chain = data.get("chain_id")
-        if expected_chain is not None and not isinstance(expected_chain, str):
-            raise ServiceError(422, "invalid_request", "chain_id must be a string")
-
-        response: dict[str, Any]
-        if mode == "envelope":
-            if "pinned_head" in data or "checkpoint" in data:
-                raise ServiceError(422, "invalid_request", "pinned_head and checkpoint apply to chains and bundles")
-            try:
-                record = verify_record(data["envelope"], trusted)
-            except dsse.VerificationError as exc:
-                response = {"ok": False, "record": None, "error": {"code": "signature", "message": str(exc)}}
-            except Exception as exc:
-                response = {"ok": False, "record": None, "error": {"code": "malformed", "message": str(exc)}}
-            else:
-                response = {"ok": True, "record": _record_dict(record), "error": None}
-        else:
-            if mode == "chain":
-                items, bundle_checkpoint = data["chain"], None
-                if not isinstance(items, list):
-                    raise ServiceError(422, "invalid_request", "chain must be a list of envelopes")
-            else:
-                bundle = data["bundle"]
-                if (not isinstance(bundle, Mapping) or set(bundle) - _BUNDLE_FIELDS
-                        or bundle.get("bundle_version") != 1 or not isinstance(bundle.get("attestations"), list)
-                        or not isinstance(bundle.get("chain_id"), str)):
-                    raise ServiceError(422, "invalid_bundle", "bundle must be a version 1 bundle with chain_id and attestations")
-                items, bundle_checkpoint = bundle["attestations"], bundle.get("checkpoint")
-                expected_chain = expected_chain or bundle["chain_id"]
-            if len(items) > MAX_VERIFY_RECORDS:
-                raise ServiceError(422, "too_many_records", f"at most {MAX_VERIFY_RECORDS} records per request")
-            pinned, report = self._pinned_from(data, trusted)
-            if pinned is None and bundle_checkpoint is not None and "pinned_head" not in data and "checkpoint" not in data:
-                pinned, report = self._checkpoint_head(bundle_checkpoint, trusted)
-            result = verify_chain(items, trusted, expected_chain_id=expected_chain, pinned_head=pinned)
-            response = self._chain_response(mode, result, report)
-            if result.ok and report is not None and not report["ok"]:
-                # The records are fine, but the checkpoint that was supposed to
-                # vouch for the chain's completeness could not be verified.
-                response["ok"] = False
-                response["error"] = {"index": None, "code": "checkpoint", "message": report["error"]}
-        response["mode"] = mode
-        response["trusted_key_ids"] = sorted(trusted)
-        return response
+        """Verify what a caller submits (the logic is shared with the offline
+        command, `chainthread.attest.bundle`). Verification failures are
+        reported as {"ok": false, ...} with HTTP 200; only a malformed REQUEST
+        is an error."""
+        try:
+            return verify_request(data, self._trusted, max_records=MAX_VERIFY_RECORDS)
+        except InputError as exc:
+            raise ServiceError(422, exc.code, exc.message) from None

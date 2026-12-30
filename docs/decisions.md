@@ -508,3 +508,52 @@ Verification notes for 5f:
   stray `redact` field) and a test now covers it. The old behaviour was already
   pinned by the PII engine's recorded outputs (PII1 to PII7), which this step did
   not touch.
+
+## Step 6a: the offline verifier (decided 2026-12-29)
+
+- **V4** Offline and online verification are the same code. The logic behind
+  `POST /verify` moved out of the server into `chainthread/attest/bundle.py`
+  (`verify_request`), which needs no server, database or network; the server's
+  `ProofService.verify` now just calls it and turns its `InputError` into the
+  usual 422. The request shape is the HTTP API's (`bundle`, `chain` or
+  `envelope`; `trusted_keys`; `pinned_head` or `checkpoint`; `chain_id`). *Why:*
+  two copies of verification logic would drift, and the point of an offline
+  verifier is that it gives the server's answer without the server. A test runs
+  eight kinds of tampering through both and requires identical answers; the 55
+  existing proof tests passed unchanged after the move.
+- **V5** The command is `python -m chainthread.verify FILE --key KEYFILE`.
+  `--key` is required and repeatable (a JWK, a JWK set such as the server's
+  `/.well-known/chainthread-keys`, or a list of JWKs); the keys inside the
+  bundle are shown (`bundle_key_ids`) but never trusted (V1). The file may be a
+  bundle, a list of attestations (a chain) or one attestation, detected from its
+  shape; `-` reads standard input. `--checkpoint` takes a saved signed
+  checkpoint (the bare envelope, or a saved `/head` response) and `--pinned-head`
+  an unsigned head with chain_id, seq and record_hash (bare, or the `head` of a
+  saved response); `--chain-id` states the expected chain. Standard output is
+  the JSON result and nothing else; a one-line summary goes to standard error.
+  Exit codes: 0 verified, 1 did not verify, 2 usage error or unreadable input.
+  All input files use the strict JSON parser (no duplicate keys, floats, NaN or
+  BOM; a BOM gets a hint to save as UTF-8 without BOM), files over 64 MiB and
+  chains over 5,000 records are refused, text echoed to the terminal has control
+  characters replaced (messages can quote data), and options cannot be
+  abbreviated. It imports no server code, no `sqlite3` and no web framework
+  (tests check this in a fresh interpreter) and a test shows it runs with the
+  network disabled.
+- **V6** The result says how complete the proof is. `completeness.basis` is
+  `external` (checked against a checkpoint or head you supplied), `bundle`
+  (checked only against the checkpoint inside the bundle) or `none`; for the
+  last two a NOTE on standard error says what is not proved. *Why:* V3 and
+  `docs/proofs.md`: whoever produced a bundle can cut the chain and sign a new
+  checkpoint, so only a checkpoint saved outside the server shows completeness,
+  and an exit code of 0 must not be read as more than it proves.
+- Not done in 6a, on purpose: the JavaScript verifier (Step 6b); a `chainthread
+  verify` console command (it arrives with packaging, Step 7); trusting a key by
+  its thumbprint alone (for someone who knows the key id from `/health` but has
+  no key file) is a possible later option, safe because the id is a hash of the
+  key.
+- Verification of 6a: 32 deliberate breakages of the command and the shared
+  module. Two were first missed and now have tests (the terminal-safety helpers,
+  and the rule that a pinned head and a checkpoint cannot both be given when the
+  shared module is called directly); one is an equivalent mutant (the command
+  also checks that rule itself, so removing either copy changes nothing visible).
+  The golden vectors verify through the command, with and without a pinned head.

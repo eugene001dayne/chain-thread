@@ -1,6 +1,6 @@
 # ChainThread: handoff and memory transfer
 
-Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-22 for Steps 5f and 5g. Read this first, then
+Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-29 for Steps 5f, 5g and 6a. Read this first, then
 `docs/STATUS.md` (what is done and next) and `docs/decisions.md` (every
 decision with its reasons). This file is committed to a public repository and
 deliberately contains no secrets and no personal data. Keep it that way.
@@ -62,12 +62,12 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 880 passed, 4 skipped on Windows (884 elsewhere)
+python -m pytest -q      # expect 960 passed, 4 skipped on Windows (964 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 884
-(880 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 964
+(960 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -252,6 +252,8 @@ canonical.py   strict_json.py   keys.py            (pure building blocks)
         dsse.py                                    (signed envelope)
    statement.py   checkpoint.py                    (the two signed formats)
         chain.py                                   (chain verification)
+        bundle.py                                  (verify a bundle/chain/attestation, no server)
+   verify.py                                       (offline command, uses only the layers above)
         store.py                                   (SQLite: append-only, atomic)
 evaluate.py  pii.py                                (pure: contract + PII engines)
 server/rawjson.py  server/service.py  server/proofs.py   (domain layer)
@@ -260,7 +262,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-22; 884 tests in total, 880 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-22; 964 tests in total, 960 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -270,6 +272,8 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/attest/dsse.py` (230) | DSSE v1.0.2: PAE (byte lengths), strict base64, sign, verify (signature before parsing) | `test_attest_dsse.py` 54 |
 | `chainthread/attest/statement.py` (345) | The attestation record: build, strict parse, `verify_record`, timestamps | `test_attest_statement.py` 83 |
 | `chainthread/attest/chain.py` (182) | Chain verification: sequence, links, pinned head, first-break result, continuation | `test_attest_chain.py` 39 |
+| `chainthread/attest/bundle.py` (192) | The logic behind `POST /verify`, with no server: `verify_request`, key and pin parsing | `test_attest_bundle.py` 21 |
+| `chainthread/verify.py` (194) | `python -m chainthread.verify`: offline command, exit codes 0/1/2, completeness note | `test_verify_cli.py` 58 |
 | `chainthread/attest/checkpoint.py` (147) | Signed chain head ("checkpoint"): build, issue, parse, verify | `test_attest_checkpoint.py` 40 |
 | `chainthread/attest/store.py` (369) | SQLite store, schema v3 (adds `api_keys`), versioned migrations, atomic append | `test_attest_store.py` 29 |
 | `chainthread/evaluate.py` (247) | Contract engine (pure), strict contract parsing, stored-bytes serialization | `test_evaluate.py` 64 |
@@ -499,7 +503,7 @@ One line each; reasons and details are in `docs/decisions.md`.
   command, settings, `keys` commands. **API30** startup refusals and the bind
   guard. **API31** more security headers. **API32** owner-only data folder.
   **API33** what is deliberately not done (TLS, rate limits, key scopes).
-  **API34** PII routes, stateless, body `{payload}`. **API35** removal of the
+  **V4** one verification code for server and offline. **V5** the offline command and its input rules. **V6** the result states how complete the proof is. **API34** PII routes, stateless, body `{payload}`. **API35** removal of the
   old code, light package `__init__`, git tag `legacy-before-5g`.
 - **V1** bundle keys never auto-trusted. **V2** failures are 200 with
   `ok:false`. **V3** self-verification limits.
@@ -632,11 +636,14 @@ section 12, Steps 7 and 8).
 
 **Step 6: standalone offline verifier**
 
-- A command (`python -m chainthread.verify bundle.json --key key.jwk`, later
-  `chainthread verify`) that reads a bundle, trusts only the keys given,
-  optionally a pinned head file, prints JSON and sets the exit code. No
-  network. Only the standard library plus `cryptography`.
-- A matching JavaScript verifier for the npm package using Node's `crypto`
+- **6a, done 2026-12-29** (decisions V4 to V6; `docs/proofs.md`, "Verifying
+  offline"): `python -m chainthread.verify bundle.json --key keys.json
+  [--checkpoint head.json]`, later `chainthread verify`. It reads a bundle, a
+  chain or one attestation, trusts only the keys given, optionally a saved
+  checkpoint or pinned head, prints JSON and sets the exit code (0, 1, 2). No
+  network. Only the standard library plus `cryptography`. It shares its code
+  with `POST /verify`.
+- **6b, next:** a matching JavaScript verifier for the npm package using Node's `crypto`
   (Appendix B is the seed), verified against `tests/vectors/`.
 - Acceptance: verifies the golden vectors and a fresh bundle; rejects every
   tamper case in `tests/test_attest_chain.py`.

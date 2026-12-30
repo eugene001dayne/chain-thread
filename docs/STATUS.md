@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-22 (after Step 5g). Full memory transfer: `docs/HANDOFF.md`.
+Last updated: 2026-12-29 (after Step 6a). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
@@ -9,8 +9,9 @@ compliance-attestation service. The cryptographic core, local storage, the
 engines, the domain service, the HTTP app with proof routes, API-key
 authentication, the PII routes and a run command (`python -m chainthread.server`)
 are built and tested. The old Supabase-based code is gone (kept at git tag
-`legacy-before-5g`). What remains before a first release: the offline verifier,
-the client and adapters rewrite, README, packaging and the release workflows.
+`legacy-before-5g`). The offline verifier (`python -m chainthread.verify`) is
+built; what remains before a first release: the JavaScript verifier, the client
+and adapters rewrite, README, packaging and the release workflows.
 
 ## What exists
 
@@ -23,6 +24,8 @@ the client and adapters rewrite, README, packaging and the release workflows.
 | `chainthread/attest/statement.py` | In-toto Statement/predicate builder, strict parser, `verify_record` |
 | `chainthread/attest/chain.py` | Chain verification, pinned head, first-break reporting |
 | `chainthread/attest/checkpoint.py` | Signed chain head (checkpoint): build, issue, strict parse, verify |
+| `chainthread/attest/bundle.py` | Verifies a bundle, chain or attestation with no server; shared by `POST /verify` and the offline command (6a) |
+| `chainthread/verify.py` | `python -m chainthread.verify`: offline verification trusting only the keys you give (6a) |
 | `chainthread/attest/store.py` | SQLite store (schema v3): atomic append, tamper checks, versioned migrations, API key table |
 | `chainthread/evaluate.py` | Contract evaluation engine (pure) |
 | `chainthread/pii.py` | PII detection and redaction (pure) |
@@ -46,13 +49,14 @@ the client and adapters rewrite, README, packaging and the release workflows.
 | `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 884 (880 passed and 4 skipped on Windows; the skipped ones check
+Test count: 964 (960 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. Step 6: standalone offline verifier command (reads a bundle, trusts only
-   keys you give it), plus a JavaScript verifier.
+1. Step 6b: a JavaScript verifier (Node's `crypto`, no dependencies) that must
+   give the same answers as the Python one on the golden vectors and on every
+   tampering case. (6a, the Python command, is done.)
 2. Step 7/8: README, keywords, packaging layout, changelog, version 0.11.0,
    release workflows with provenance (PyPI trusted publishing + attestations;
    npm staged publish with provenance, human approval with 2FA).
@@ -112,7 +116,7 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 880 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 960 passed, 4 skipped on Windows
 python -m chainthread.server         # first start prints your API key once
 ```
 

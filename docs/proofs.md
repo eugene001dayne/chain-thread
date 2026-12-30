@@ -86,6 +86,28 @@ the verifying key. A checkpoint cannot be passed off as an attestation (or the
 reverse): their predicate types differ and the strict parsers reject each
 other's statements.
 
+## Verifying offline
+
+You do not need the server to check a bundle. Save the server's public key from
+a channel you trust (`GET /.well-known/chainthread-keys`), save a checkpoint
+when you first receive a chain (`GET /chains/{id}/head`), and later:
+
+```bash
+python -m chainthread.verify bundle.json --key server-keys.json --checkpoint head.json
+```
+
+It trusts only the keys you pass with `--key` (the keys inside the bundle are
+listed but never trusted), makes no network connection, prints the result as
+JSON and exits 0 if it verified, 1 if it did not, 2 if the input could not be
+used. `completeness.basis` in the output tells you how much was proved:
+`external` means the chain was checked against a checkpoint you supplied, so a
+chain cut short or rewritten would be caught; `bundle` means only the
+checkpoint inside the bundle was used, which proves less (see above). Besides a
+bundle it accepts a list of attestations or one attestation, `--pinned-head`
+for an unsigned head you wrote down, and `--chain-id`. It gives the same answer
+as the server's `POST /verify` because both run the same code
+(`chainthread/attest/bundle.py`).
+
 ## Checking with an independent implementation
 
 The format was verified with an independent program that uses only Node.js's
