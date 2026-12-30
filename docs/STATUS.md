@@ -49,7 +49,7 @@ and adapters rewrite, README, packaging and the release workflows.
 | `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 964 (960 passed and 4 skipped on Windows; the skipped ones check
+Test count: 974 (970 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
@@ -116,7 +116,7 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 960 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 970 passed, 4 skipped on Windows
 python -m chainthread.server         # first start prints your API key once
 ```
 

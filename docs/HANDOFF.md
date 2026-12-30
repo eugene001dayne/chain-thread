@@ -62,12 +62,12 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 960 passed, 4 skipped on Windows (964 elsewhere)
+python -m pytest -q      # expect 970 passed, 4 skipped on Windows (974 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 964
-(960 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 974
+(970 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -262,7 +262,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-22; 964 tests in total, 960 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-22; 974 tests in total, 970 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -273,7 +273,7 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/attest/statement.py` (345) | The attestation record: build, strict parse, `verify_record`, timestamps | `test_attest_statement.py` 83 |
 | `chainthread/attest/chain.py` (182) | Chain verification: sequence, links, pinned head, first-break result, continuation | `test_attest_chain.py` 39 |
 | `chainthread/attest/bundle.py` (192) | The logic behind `POST /verify`, with no server: `verify_request`, key and pin parsing | `test_attest_bundle.py` 21 |
-| `chainthread/verify.py` (194) | `python -m chainthread.verify`: offline command, exit codes 0/1/2, completeness note | `test_verify_cli.py` 58 |
+| `chainthread/verify.py` (194) | `python -m chainthread.verify`: offline command, exit codes 0/1/2, completeness note | `test_verify_cli.py` 68 |
 | `chainthread/attest/checkpoint.py` (147) | Signed chain head ("checkpoint"): build, issue, parse, verify | `test_attest_checkpoint.py` 40 |
 | `chainthread/attest/store.py` (369) | SQLite store, schema v3 (adds `api_keys`), versioned migrations, atomic append | `test_attest_store.py` 29 |
 | `chainthread/evaluate.py` (247) | Contract engine (pure), strict contract parsing, stored-bytes serialization | `test_evaluate.py` 64 |

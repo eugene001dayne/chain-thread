@@ -143,7 +143,8 @@ def test_flags_and_environment_reach_the_server(tmp_path):
 
 def test_the_data_folder_and_signing_key_id_are_shown(tmp_path):
     _, out, _ = invoke(tmp_path)
-    assert str(tmp_path / "home") in out and "Signing key id:" in out
+    assert str(tmp_path / "home") in out
+    assert "Signing key id (public, NOT your API key):" in out  # the two were once confused
     assert "BEGIN" not in out  # never any key material
 
 

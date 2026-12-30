@@ -108,7 +108,8 @@ def _serve(args: argparse.Namespace, env: Mapping[str, str], out: TextIO,
         _show_secret(out, "ChainThread created your first API key.", prepared.first_key)
     shown = f"[{settings.host}]" if ":" in settings.host and not settings.host.startswith("[") else settings.host
     out.write(f"ChainThread {__version__} listening on http://{shown}:{settings.port}\n")
-    out.write(f"Data folder: {settings.home}\nSigning key id: {prepared.signing_key_id}\n")
+    out.write(f"Data folder: {settings.home}\n"
+              f"Signing key id (public, NOT your API key): {prepared.signing_key_id}\n")
     if settings.cors_origins:
         out.write(f"Browser origins allowed: {', '.join(settings.cors_origins)}\n")
     if not is_loopback(settings.host):

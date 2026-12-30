@@ -59,12 +59,29 @@ def _read_json(path: str, what: str, stdin: TextIO | None = None) -> Any:
     if len(data) > MAX_FILE_BYTES:
         raise _InputProblem(f"{what} {path!r} is larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB")
     try:
-        return loads_strict(data)
+        value = loads_strict(data)
     except StrictJSONError as exc:
         hint = ""
         if data.startswith((b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")):
             hint = " (the file starts with a byte order mark: save it as UTF-8 without BOM)"
         raise _InputProblem(f"{what} {path!r} is not acceptable JSON: {_clean(exc)}{hint}") from None
+    _refuse_error_reply(value, path, what)
+    return value
+
+
+def _refuse_error_reply(value: Any, path: str, what: str) -> None:
+    """A file saved from a failed request holds the server's error, not data.
+    Say what the server answered instead of "not a bundle"."""
+    if not (isinstance(value, dict) and set(value) == {"error"}):
+        return
+    error = value["error"]
+    if not (isinstance(error, dict) and "code" in error and "message" in error):
+        return
+    advice = " Fetch it again with a valid API key." if error["code"] == "unauthorized" else ""
+    raise _InputProblem(
+        f"{what} {path!r} holds an error reply from the server, not the data: "
+        f"{_clean(error['code'])}: {_clean(error['message'])}.{advice}"
+    )
 
 
 def _jwks(value: Any, path: str) -> list:
