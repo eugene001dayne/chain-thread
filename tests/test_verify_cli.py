@@ -296,6 +296,48 @@ def test_a_checkpoint_that_does_not_verify_fails_the_run(tmp_path, bundle, keys_
     assert code == 1 and result["error"]["code"] == "checkpoint"
 
 
+# ---------- a saved error reply is recognised ----------
+
+UNAUTHORIZED = {"error": {"code": "unauthorized", "message": "a valid API key is required"}}
+
+
+@pytest.mark.parametrize("which", ["input", "key file", "checkpoint file", "pinned head file"])
+def test_a_saved_error_reply_says_what_the_server_answered(tmp_path, bundle, keys_file, which):
+    good = write(tmp_path, "b.json", bundle)
+    reply = write(tmp_path, "reply.json", UNAUTHORIZED)
+    argv = {
+        "input": [reply, "--key", keys_file],
+        "key file": [good, "--key", reply],
+        "checkpoint file": [good, "--key", keys_file, "--checkpoint", reply],
+        "pinned head file": [good, "--key", keys_file, "--pinned-head", reply],
+    }[which]
+    code, result, err = run(*argv)
+    assert code == 2 and result is None
+    assert which in err and "error reply from the server" in err
+    assert "unauthorized: a valid API key is required" in err and "Fetch it again with a valid API key" in err
+
+
+def test_other_server_errors_are_reported_without_the_key_advice(tmp_path, keys_file):
+    reply = {"error": {"code": "not_found", "message": "no such chain", "problems": []}}
+    code, _, err = run(write(tmp_path, "r.json", reply), "--key", keys_file)
+    assert code == 2 and "not_found: no such chain" in err and "API key" not in err
+
+
+@pytest.mark.parametrize("document", [
+    {"error": "text"}, {"error": {"code": "x"}}, {"error": {"message": "x"}},
+    {"error": {"code": "x", "message": "y"}, "other": 1},
+])
+def test_things_that_only_look_a_bit_like_an_error_reply_are_just_unrecognised(tmp_path, keys_file, document):
+    code, _, err = run(write(tmp_path, "r.json", document), "--key", keys_file)
+    assert code == 2 and "not a bundle" in err and "error reply" not in err
+
+
+def test_control_characters_in_an_error_reply_are_not_echoed(tmp_path, keys_file):
+    reply = {"error": {"code": "x\u001b[2J", "message": "\u001b]0;owned\u0007"}}
+    _, _, err = run(write(tmp_path, "r.json", reply), "--key", keys_file)
+    assert "\x1b" not in err and "\x07" not in err
+
+
 # ---------- unreadable input ----------
 
 def test_a_missing_file_is_a_usage_error(tmp_path, keys_file):

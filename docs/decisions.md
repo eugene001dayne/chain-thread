@@ -538,7 +538,11 @@ Verification notes for 5f:
   characters replaced (messages can quote data), and options cannot be
   abbreviated. It imports no server code, no `sqlite3` and no web framework
   (tests check this in a fresh interpreter) and a test shows it runs with the
-  network disabled.
+  network disabled. Added after the first real run: an input file that holds the
+  server's error reply (for example a `401` saved by `curl`) is reported as
+  such, with the server's code and message, instead of "not a bundle"; and the
+  server's banner now labels the signing key id "public, NOT your API key",
+  because the two were pasted for one another.
 - **V6** The result says how complete the proof is. `completeness.basis` is
   `external` (checked against a checkpoint or head you supplied), `bundle`
   (checked only against the checkpoint inside the bundle) or `none`; for the
