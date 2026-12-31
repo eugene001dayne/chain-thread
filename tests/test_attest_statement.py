@@ -10,6 +10,7 @@ from chainthread.attest.canonical import canonicalize, sha256_hex
 from chainthread.attest.dsse import VerificationError
 from chainthread.attest.keys import generate_private_key, key_id
 from chainthread.attest.statement import (
+    _timestamp,
     PAYLOAD_TYPE,
     PREDICATE_TYPE,
     StatementError,
@@ -385,3 +386,9 @@ def test_golden_vectors_verify_and_chain(vectors):
         assert previous == entry["recordHash"]
     assert vectors["predicateType"] == PREDICATE_TYPE
     assert vectors["payloadType"] == PAYLOAD_TYPE
+
+
+@pytest.mark.parametrize("digits", ["\u0662\u0660\u0662\u0666", "\uff12\uff10\uff12\uff16"])
+def test_a_timestamp_written_with_digits_of_another_script_is_refused(digits):
+    with pytest.raises(StatementError, match="issuedAt"):
+        _timestamp(digits + "-12-12T10:15:30.123Z", "issuedAt")

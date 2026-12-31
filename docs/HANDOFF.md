@@ -1,6 +1,6 @@
 # ChainThread: handoff and memory transfer
 
-Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-29 for Steps 5f, 5g and 6a. Read this first, then
+Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-30 for Steps 5f to 6b. Read this first, then
 `docs/STATUS.md` (what is done and next) and `docs/decisions.md` (every
 decision with its reasons). This file is committed to a public repository and
 deliberately contains no secrets and no personal data. Keep it that way.
@@ -62,12 +62,12 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 970 passed, 4 skipped on Windows (974 elsewhere)
+python -m pytest -q      # expect 993 passed, 4 skipped on Windows (997 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 974
-(970 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 997
+(993 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -262,7 +262,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-22; 974 tests in total, 970 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-30; 997 tests in total, 993 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -274,6 +274,7 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/attest/chain.py` (182) | Chain verification: sequence, links, pinned head, first-break result, continuation | `test_attest_chain.py` 39 |
 | `chainthread/attest/bundle.py` (192) | The logic behind `POST /verify`, with no server: `verify_request`, key and pin parsing | `test_attest_bundle.py` 21 |
 | `chainthread/verify.py` (194) | `python -m chainthread.verify`: offline command, exit codes 0/1/2, completeness note | `test_verify_cli.py` 68 |
+| `sdk-js/verify.js` (732) | The offline verifier in JavaScript, Node built-ins only | `test_js_verifier.py` 15 (with `js_harness.js`) |
 | `chainthread/attest/checkpoint.py` (147) | Signed chain head ("checkpoint"): build, issue, parse, verify | `test_attest_checkpoint.py` 40 |
 | `chainthread/attest/store.py` (369) | SQLite store, schema v3 (adds `api_keys`), versioned migrations, atomic append | `test_attest_store.py` 29 |
 | `chainthread/evaluate.py` (247) | Contract engine (pure), strict contract parsing, stored-bytes serialization | `test_evaluate.py` 64 |
@@ -626,7 +627,7 @@ Decisions API26 to API33; user guide `docs/running.md`. Summary: API keys
 
 **Step 5g: PII routes and legacy removal**
 
-Done 2026-12-22 (decisions API34, API35): the two PII routes over
+Done 2026-12-24 (decisions API34, API35): the two PII routes over
 `chainthread/pii.py`; `main.py`, `demo.py`, `Procfile`, `render.yaml`,
 `.env.example` and the four legacy modules deleted; `chainthread/__init__.py`
 exports only `__version__`; the empty AutoGen adapter removed. The langchain and
@@ -636,17 +637,17 @@ section 12, Steps 7 and 8).
 
 **Step 6: standalone offline verifier**
 
-- **6a, done 2026-12-29** (decisions V4 to V6; `docs/proofs.md`, "Verifying
+- **6a, done 2026-12-30** (decisions V4 to V6; `docs/proofs.md`, "Verifying
   offline"): `python -m chainthread.verify bundle.json --key keys.json
   [--checkpoint head.json]`, later `chainthread verify`. It reads a bundle, a
   chain or one attestation, trusts only the keys given, optionally a saved
   checkpoint or pinned head, prints JSON and sets the exit code (0, 1, 2). No
   network. Only the standard library plus `cryptography`. It shares its code
   with `POST /verify`.
-- **6b, next:** a matching JavaScript verifier for the npm package using Node's `crypto`
-  (Appendix B is the seed), verified against `tests/vectors/`.
-- Acceptance: verifies the golden vectors and a fresh bundle; rejects every
-  tamper case in `tests/test_attest_chain.py`.
+- **6b, done 2026-12-30** (decisions V7, A16): `sdk-js/verify.js`, the same
+  verifier using only Node's `crypto` and `fs`, checked against the Python one
+  on the golden vectors and about 2,400 inputs. Listing it in the npm package is
+  part of Step 7.
 
 **Steps 7 and 8: packaging, README, release**
 
