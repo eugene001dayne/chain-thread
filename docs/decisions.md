@@ -441,7 +441,7 @@ Verification notes for 5f:
   header, a second start printing no new key, and the remote-address refusal.
   Windows has not been tried by hand.
 
-## Test speed (decided 2026-12-22)
+## Test speed (decided 2026-12-24)
 
 - **S8** The disk-sync mode is a module constant in `store.py`: `SYNCHRONOUS`,
   starting at `DEFAULT_SYNCHRONOUS = "FULL"`. Production never changes it.
@@ -467,7 +467,7 @@ Verification notes for 5f:
   not measured in my sandbox, where disk syncs are nearly free; it is measured
   on the owner's machine after merging.
 
-## Step 5g: PII routes and removal of the old code (decided 2026-12-22)
+## Step 5g: PII routes and removal of the old code (decided 2026-12-24)
 
 - **API34** PII routes. `POST /pii/scan` takes `{"payload": {...}, "redact":
   false}` and answers `{pii_detected, findings, fields_affected}` (plus
@@ -509,7 +509,7 @@ Verification notes for 5f:
   pinned by the PII engine's recorded outputs (PII1 to PII7), which this step did
   not touch.
 
-## Step 6a: the offline verifier (decided 2026-12-29)
+## Step 6a: the offline verifier (decided 2026-12-30)
 
 - **V4** Offline and online verification are the same code. The logic behind
   `POST /verify` moved out of the server into `chainthread/attest/bundle.py`
@@ -561,3 +561,38 @@ Verification notes for 5f:
   shared module is called directly); one is an equivalent mutant (the command
   also checks that rule itself, so removing either copy changes nothing visible).
   The golden vectors verify through the command, with and without a pinned head.
+
+## Step 6b: the JavaScript verifier (decided 2026-12-30)
+
+- **V7** A second verifier in JavaScript, `sdk-js/verify.js`: a library
+  (`verifyRequest`) and a command (`node verify.js FILE --key KEYS`) using only
+  Node's `crypto` and `fs`. It takes the same inputs and options as the Python
+  command and must give the same exit code and the same JSON result; only the
+  wording of error messages may differ. It carries its own strict JSON parser
+  (the built-in `JSON.parse` silently accepts duplicate keys and floats) and
+  its own canonical JSON, DSSE and record parsing. *Why:* users of the npm
+  package must be able to check a chain without Python, and a second
+  implementation shows the format document is enough to build one. *Cost:* two
+  implementations must change together; `tests/test_js_verifier.py` enforces
+  it by running both on the same files (about 2,400 inputs, many of them
+  malformed records signed with the trusted key so the signature check cannot
+  hide a parsing difference). The test needs Node and is skipped without it,
+  except in CI, where a missing Node is a failure. The file is not yet listed
+  in the npm package (packaging is Step 7).
+- **A16** Two places where the Python verifier was more lenient than the format,
+  both found while porting it. Timestamps must use the digits 0 to 9 (the
+  pattern used `\d`, which also matches digits of other scripts), and
+  `bundle_version` must be the integer 1 (`true` passed, because Python treats
+  `True` as equal to 1). Only the holder of a trusted key could have produced
+  such a record, so this was a portability defect rather than a forgery risk.
+  Records the server issued are unaffected: it writes ASCII digits.
+- Verification of 6b: both verifiers agreed on every input in the suite, and on
+  about 25,000 more random ones from four further seeds. 44 deliberate breakages
+  of the JavaScript were run against the tests. The first round showed gaps in
+  the inputs (leniency in the unsigned parts of a file, a checkpoint naming
+  another key, a second spelling of the same key, saved error replies, terminal
+  safety), which now have inputs. Two survivors are redundant checks: a second
+  guard rejects floats anyway (removing both is caught), and the canonical
+  base64 check already covers the length rule.
+- Dates in this file for the test-speed step, 5g and 6a were corrected on
+  2026-12-30 from the commit history.

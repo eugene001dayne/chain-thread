@@ -170,7 +170,8 @@ def verify_request(
         else:
             bundle = data["bundle"]
             if (not isinstance(bundle, Mapping) or set(bundle) - BUNDLE_FIELDS
-                    or bundle.get("bundle_version") != 1 or not isinstance(bundle.get("attestations"), list)
+                    or type(bundle.get("bundle_version")) is not int or bundle["bundle_version"] != 1  # not True
+                    or not isinstance(bundle.get("attestations"), list)
                     or not isinstance(bundle.get("chain_id"), str)):
                 raise InputError("invalid_bundle", "bundle must be a version 1 bundle with chain_id and attestations")
             items, bundle_checkpoint = bundle["attestations"], bundle.get("checkpoint")

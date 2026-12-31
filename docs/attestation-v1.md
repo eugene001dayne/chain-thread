@@ -67,7 +67,8 @@ with a ChainThread predicate. Signatures are Ed25519.
    verified the signature. The envelope's own `keyid` is only an unsigned hint.
 4. **`result`** is `pass` or `fail`. `pass` requires `violationCount` 0;
    `fail` requires at least 1.
-5. **`issuedAt`** is UTC, millisecond precision, `YYYY-MM-DDTHH:MM:SS.mmmZ`,
+5. **`issuedAt`** is UTC, millisecond precision, `YYYY-MM-DDTHH:MM:SS.mmmZ`
+   written with the digits 0-9,
    and must be a real date and time.
 6. **Identifiers** (`chainId`, the envelope id) are 1-128 characters of
    `A-Z a-z 0-9 . _ -`, starting with a letter or digit. Free-text fields

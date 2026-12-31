@@ -110,7 +110,17 @@ as the server's `POST /verify` because both run the same code
 
 ## Checking with an independent implementation
 
-The format was verified with an independent program that uses only Node.js's
-standard library: it checked every signature, the canonical form, the
-sequence numbers, the hash links, the key id, and the checkpoint against a
-bundle produced by the running service.
+`sdk-js/verify.js` is a second verifier written in JavaScript, using only
+Node.js's standard library:
+
+```bash
+node sdk-js/verify.js bundle.json --key server-keys.json --checkpoint head.json
+```
+
+It takes the same inputs and options as the Python command and gives the same
+exit code and result; only the wording of error messages may differ.
+`tests/test_js_verifier.py` runs both on the same files, including many
+malformed records signed with the trusted key. Agreement on tested inputs is
+strong evidence, not a proof that no input could tell them apart. If you write
+a verifier in another language, start from `docs/attestation-v1.md` and the
+golden vectors in `tests/vectors/`.

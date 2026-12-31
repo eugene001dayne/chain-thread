@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-29 (after Step 6a). Full memory transfer: `docs/HANDOFF.md`.
+Last updated: 2026-12-30 (after Step 6b). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
@@ -9,9 +9,9 @@ compliance-attestation service. The cryptographic core, local storage, the
 engines, the domain service, the HTTP app with proof routes, API-key
 authentication, the PII routes and a run command (`python -m chainthread.server`)
 are built and tested. The old Supabase-based code is gone (kept at git tag
-`legacy-before-5g`). The offline verifier (`python -m chainthread.verify`) is
-built; what remains before a first release: the JavaScript verifier, the client
-and adapters rewrite, README, packaging and the release workflows.
+`legacy-before-5g`). The offline verifiers (`python -m chainthread.verify` and
+`node sdk-js/verify.js`) are built; what remains before a first release: the
+client and adapters rewrite, README, packaging and the release workflows.
 
 ## What exists
 
@@ -26,6 +26,7 @@ and adapters rewrite, README, packaging and the release workflows.
 | `chainthread/attest/checkpoint.py` | Signed chain head (checkpoint): build, issue, strict parse, verify |
 | `chainthread/attest/bundle.py` | Verifies a bundle, chain or attestation with no server; shared by `POST /verify` and the offline command (6a) |
 | `chainthread/verify.py` | `python -m chainthread.verify`: offline verification trusting only the keys you give (6a) |
+| `sdk-js/verify.js` | The same verifier in JavaScript, no dependencies; `tests/test_js_verifier.py` holds the two together (6b) |
 | `chainthread/attest/store.py` | SQLite store (schema v3): atomic append, tamper checks, versioned migrations, API key table |
 | `chainthread/evaluate.py` | Contract evaluation engine (pure) |
 | `chainthread/pii.py` | PII detection and redaction (pure) |
@@ -49,18 +50,15 @@ and adapters rewrite, README, packaging and the release workflows.
 | `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 974 (970 passed and 4 skipped on Windows; the skipped ones check
+Test count: 997 (993 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. Step 6b: a JavaScript verifier (Node's `crypto`, no dependencies) that must
-   give the same answers as the Python one on the golden vectors and on every
-   tampering case. (6a, the Python command, is done.)
-2. Step 7/8: README, keywords, packaging layout, changelog, version 0.11.0,
+1. Step 7/8: README, keywords, packaging layout, changelog, version 0.11.0,
    release workflows with provenance (PyPI trusted publishing + attestations;
    npm staged publish with provenance, human approval with 2FA).
-3. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
+2. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
    Agents SDK and LangGraph adapters, MCP server and registry listing,
    OpenTelemetry spans, port the unported features (their code is at the tag
    `legacy-before-5g`).
@@ -78,6 +76,9 @@ POSIX file permission bits). Every module was also mutation-tested.
 - Source and docs use CRLF line endings in the repository archive; only
   `tests/vectors/**` is LF (`.gitattributes`). There is no general end-of-line
   policy; decide one in Step 7.
+- There are now two verifiers (Python and JavaScript). A change to the format
+  or to verification rules must change both; the differential test fails if
+  only one changes.
 - `requirements.txt` is unpinned; pin tested versions before release.
 - The README contains leftover prompt text (lines about 133 to 142 and a full
   duplicate from line 144) and must be rewritten before any package page shows
@@ -116,7 +117,7 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 970 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 993 passed, 4 skipped on Windows
 python -m chainthread.server         # first start prints your API key once
 ```
 

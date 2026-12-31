@@ -58,7 +58,9 @@ SUBJECT_PREFIX = "urn:chainthread:envelope:"
 _HEX_RE = re.compile(r"[0-9a-f]{64}")
 _KID_RE = re.compile(r"[A-Za-z0-9_-]{43}")
 _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
-_TIME_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
+# [0-9], not \d: \d also matches digits of other scripts, which other
+# implementations would reject (A16).
+_TIME_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
 _RESULTS = ("pass", "fail")
 
 

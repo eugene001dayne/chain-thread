@@ -111,6 +111,13 @@ def test_key_ids_are_the_rfc_7638_thumbprints(made):
     assert list(parsed) == [key_id(k) for k in parsed.values()]
 
 
+@pytest.mark.parametrize("version", [True, False, 2, "1", None, 0])
+def test_the_bundle_version_must_be_the_integer_one(made, version):
+    bundle, _, keys = made
+    request = {"bundle": dict(bundle, bundle_version=version), "trusted_keys": keys}
+    assert code_of(lambda: verify_request(request, {})) == "invalid_bundle"
+
+
 def test_is_hash():
     assert is_hash("a" * 64) and is_hash("0123456789abcdef" * 4)
     assert not is_hash("a" * 63) and not is_hash("A" * 64) and not is_hash(5) and not is_hash("g" * 64)
