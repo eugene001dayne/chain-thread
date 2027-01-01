@@ -596,3 +596,38 @@ Verification notes for 5f:
   base64 check already covers the length rule.
 - Dates in this file for the test-speed step, 5g and 6a were corrected on
   2026-12-30 from the commit history.
+
+## Step 7a: the package and the command (decided 2026-12-31)
+
+- **R1** One PyPI package, `chainthread`. A plain install is the offline
+  verifier (depends only on `cryptography`); the `server` extra adds FastAPI,
+  uvicorn and pydantic; `dev` adds the server, pytest and httpx. The new Python
+  client (7b) joins the plain install. *Why:* the old client's module and the
+  server's package are both called `chainthread`, and a second distribution
+  would mean two releases and two publishing setups for one project.
+- **R2** One command: `chainthread serve | keys | verify`, also
+  `python -m chainthread`. The `python -m chainthread.server` and
+  `python -m chainthread.verify` forms keep working. Without the server extra,
+  `serve` and `keys` say how to install it. `--home` is accepted before or
+  after a `keys` action.
+- **R3** The `adapters/` folder (LangChain, CrewAI) is removed. It targeted the
+  removed hosted API and was never published: the 0.10.0 wheel holds only
+  `chainthread.py` and the npm tarball only `index.js` and `package.json`
+  (both downloaded and listed). The code is at the tag `legacy-before-5g`.
+  Adapters return with the planned Microsoft Agent Framework work.
+- **R4** Python 3.10 or newer (3.9 is past end of life). The declared minimum
+  versions (`cryptography` 42, FastAPI 0.110, uvicorn 0.29, pydantic 2.6) were
+  run against the whole suite before being written down, and a CI job installs
+  exactly those (`tests/constraints-minimum.txt`). CI tests Python 3.10, 3.12
+  and 3.14 on Linux and Windows. `requirements*.txt` are replaced by
+  `pyproject.toml`, so dependencies are stated once.
+- **R5** The built package is tested, not only the source tree: CI builds the
+  wheel and source archive, installs the wheel into a clean environment without
+  and then with the server extra, and runs `tests/check_installed_package.py`
+  (Linux and Windows). Tests are left out of the source archive (`MANIFEST.in`).
+- **R6** Package keywords name only what exists today. A2A and MCP are added
+  when they are supported.
+- Still to come before a release: the Python client (7b), the npm package (7c),
+  README and changelog (7d), release workflows with provenance and actions
+  pinned by commit (8). The package has no long description until 7d, because
+  the current README is wrong.

@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chainthread"
+dynamic = ["version"]
+description = "Verifiable handoffs between AI agents: signed, hash-chained records that anyone can check offline."
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Eugene Dayne Mawuli" }]
+# Only things the package really does. A2A and MCP are added when supported.
+keywords = [
+    "ai-agents", "multi-agent", "agent-handoff", "attestation", "verifiable", "audit-trail",
+    "compliance", "dsse", "in-toto", "ed25519", "local-first",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+# What the offline verifier needs. The server is an extra.
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+server = ["fastapi>=0.110", "pydantic>=2.6", "uvicorn>=0.29"]
+dev = ["chainthread[server]", "httpx", "pytest"]
+
+[project.scripts]
+chainthread = "chainthread.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/eugene001dayne/chain-thread"
+Source = "https://github.com/eugene001dayne/chain-thread"
+Issues = "https://github.com/eugene001dayne/chain-thread/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "chainthread.version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["chainthread", "chainthread.*"]
