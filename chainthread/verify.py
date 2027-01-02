@@ -148,9 +148,9 @@ def _summary(result: dict) -> str:
     return f"NOT VERIFIED: {where}{_clean(error['code'])}: {_clean(error['message'])}"
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m chainthread.verify",
+        prog=prog,
         description="Verify a ChainThread bundle, chain or attestation offline, trusting only the keys you give.",
         allow_abbrev=False,
     )
@@ -166,10 +166,10 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None,
-         out: TextIO | None = None, err: TextIO | None = None) -> int:
+         out: TextIO | None = None, err: TextIO | None = None, prog: str = "python -m chainthread.verify") -> int:
     out = sys.stdout if out is None else out
     err = sys.stderr if err is None else err
-    args = _parser().parse_args(argv)
+    args = _parser(prog).parse_args(argv)
     try:
         if not args.keys:
             raise _InputProblem("at least one --key is required: say which public key you trust "

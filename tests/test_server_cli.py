@@ -208,7 +208,7 @@ def test_uvicorn_is_started_without_a_version_header(monkeypatch):
 
 def test_a_missing_uvicorn_is_a_clear_startup_error(monkeypatch):
     monkeypatch.setitem(sys.modules, "uvicorn", None)
-    with pytest.raises(StartupError, match="pip install uvicorn"):
+    with pytest.raises(StartupError, match=r"pip install .chainthread\[server\]"):
         cli._run_uvicorn("APP", "127.0.0.1", 8765)
 
 

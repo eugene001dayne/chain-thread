@@ -1,6 +1,6 @@
 # ChainThread: handoff and memory transfer
 
-Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-30 for Steps 5f to 6b. Read this first, then
+Written: 2026-12-18, at the end of Step 5e. Refreshed 2026-12-31 for Steps 5f to 7a. Read this first, then
 `docs/STATUS.md` (what is done and next) and `docs/decisions.md` (every
 decision with its reasons). This file is committed to a public repository and
 deliberately contains no secrets and no personal data. Keep it that way.
@@ -62,12 +62,13 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate
 git switch main && git pull
 git log --oneline -8
-python -m pytest -q      # expect 993 passed, 4 skipped on Windows (997 elsewhere)
+python -m pip install -e ".[dev]"
+python -m pytest -q      # expect 1001 passed, 4 skipped on Windows (1005 elsewhere)
 ```
 
 Steps 5e and 5f are merged by pull request; if the latest step's pull request
-is not merged yet, merge it first. The tests in `main` should then total 997
-(993 passed and 4 skipped on Windows). To try the server:
+is not merged yet, merge it first. The tests in `main` should then total 1005
+(1001 passed and 4 skipped on Windows). To try the server:
 `python -m chainthread.server` (it prints an API key once; see
 `docs/running.md`).
 
@@ -147,7 +148,7 @@ later, offline, without trusting the server.
     classifiers; JS client is CommonJS only, no types, no README.
 11. Dependencies unpinned.
 
-**Legacy layout (removed in Step 5g; the code is at git tag `legacy-before-5g`)**
+**Legacy layout (removed in Step 5g, the adapters in 7a; the code is at git tag `legacy-before-5g`)**
 
 `main.py` (old FastAPI app), `chainthread/{__init__,confidence_decay,dlq,
 envelope,lineage}.py` (legacy modules imported by the package `__init__`),
@@ -262,7 +263,7 @@ server/app.py                                      (HTTP over FastAPI)
 server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run command)
 ```
 
-**Module map** (lines and tests as of 2026-12-30; 997 tests in total, 993 passed and 4 skipped on Windows)
+**Module map** (lines and tests as of 2026-12-31; 1005 tests in total, 1001 passed and 4 skipped on Windows)
 
 | File | What it does | Tests |
 |------|--------------|-------|
@@ -274,6 +275,7 @@ server/startup.py  server/cli.py  server/__main__.py   (settings, checks, run co
 | `chainthread/attest/chain.py` (182) | Chain verification: sequence, links, pinned head, first-break result, continuation | `test_attest_chain.py` 39 |
 | `chainthread/attest/bundle.py` (192) | The logic behind `POST /verify`, with no server: `verify_request`, key and pin parsing | `test_attest_bundle.py` 21 |
 | `chainthread/verify.py` (194) | `python -m chainthread.verify`: offline command, exit codes 0/1/2, completeness note | `test_verify_cli.py` 68 |
+| `chainthread/cli.py`, `__main__.py`, `pyproject.toml` | the `chainthread` command; package metadata and extras | `test_unified_cli.py` 9 |
 | `sdk-js/verify.js` (732) | The offline verifier in JavaScript, Node built-ins only | `test_js_verifier.py` 15 (with `js_harness.js`) |
 | `chainthread/attest/checkpoint.py` (147) | Signed chain head ("checkpoint"): build, issue, parse, verify | `test_attest_checkpoint.py` 40 |
 | `chainthread/attest/store.py` (369) | SQLite store, schema v3 (adds `api_keys`), versioned migrations, atomic append | `test_attest_store.py` 29 |
@@ -585,12 +587,10 @@ verifier, the client and adapters rewrite, README, packaging and release.
 2. Done in Step 5f: authentication, CORS policy and startup checks. Limits are in API33 (no TLS, no rate limiting, no Host check, all keys equal).
 3. Resolved in 5g: the legacy code is gone, so importing a new module no
    longer loads it (tests check this in a fresh interpreter).
-4. Packaging conflict to design: the PyPI client SDK is a single module
-   `chainthread.py` and the server is the package `chainthread/`. One
-   distribution cannot ship both under the same name. Decide the layout in
-   Step 7 (likely: one package, client at `chainthread/client.py`, re-exported
-   from `chainthread/__init__.py`).
-5. `requirements.txt` unpinned; pin tested versions before release.
+4. Resolved in 7a: one `chainthread` package with a `server` extra (R1); the
+   client joins it in 7b.
+5. Resolved in 7a: `pyproject.toml` states tested minimum versions (R4); the
+   `requirements*.txt` files are gone.
 6. README needs a full rewrite (stray prompt text, duplicate copy).
 7. SDK gaps: Python sync-only without timeouts/retries/classifiers; JS
    CommonJS only, no types, no README.
@@ -650,6 +650,13 @@ section 12, Steps 7 and 8).
   part of Step 7.
 
 **Steps 7 and 8: packaging, README, release**
+
+7a done 2026-12-31 (decisions R1 to R6): `pyproject.toml` with the `server` extra,
+the `chainthread serve | keys | verify` command, Python 3.10 or newer, tested
+minimum versions, CI checks of the built wheel, adapters removed. Verified
+against the registries: 0.10.0 is the latest on PyPI and npm, each holding only
+the old client; the owner can sign in to both with two-factor authentication.
+Next: 7b Python client, 7c npm package, 7d README and changelog, 8 release.
 
 - Rewrite the README (honest claims, the "what it proves / does not prove"
   section, quick start for local use, verification walkthrough with a saved

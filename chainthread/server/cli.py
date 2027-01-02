@@ -29,13 +29,13 @@ def _run_uvicorn(app, host: str, port: int) -> None:
     try:
         import uvicorn
     except ImportError:
-        raise StartupError("uvicorn is not installed; run: pip install uvicorn") from None
+        raise StartupError('uvicorn is not installed; run: pip install "chainthread[server]"') from None
     uvicorn.run(app, host=host, port=port, server_header=False, log_level="info")
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m chainthread.server",
+        prog=prog,
         description="ChainThread local server. With no command, starts the server.",
         allow_abbrev=False,  # a security flag such as --allow-remote must be typed in full
     )
@@ -55,6 +55,9 @@ def _parser() -> argparse.ArgumentParser:
     actions.add_parser("list", help="list API keys")
     revoke = actions.add_parser("revoke", help="revoke an API key")
     revoke.add_argument("key_id", help="the key id shown by 'keys list'")
+    for action in actions.choices.values():
+        # --home may also follow the action; SUPPRESS keeps an earlier --home.
+        action.add_argument("--home", default=argparse.SUPPRESS, help="data folder")
     return parser
 
 
@@ -127,11 +130,12 @@ def main(
     out: TextIO | None = None,
     err: TextIO | None = None,
     run: Callable[[object, str, int], None] = _run_uvicorn,
+    prog: str = "python -m chainthread.server",
 ) -> int:
     env = os.environ if env is None else env
     out = sys.stdout if out is None else out
     err = sys.stderr if err is None else err
-    args = _parser().parse_args(argv)
+    args = _parser(prog).parse_args(argv)
     try:
         if args.command == "keys":
             return _keys(args, env, out, err)

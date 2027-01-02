@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-30 (after Step 6b). Full memory transfer: `docs/HANDOFF.md`.
+Last updated: 2026-12-31 (after Step 7a). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
@@ -11,7 +11,8 @@ authentication, the PII routes and a run command (`python -m chainthread.server`
 are built and tested. The old Supabase-based code is gone (kept at git tag
 `legacy-before-5g`). The offline verifiers (`python -m chainthread.verify` and
 `node sdk-js/verify.js`) are built; what remains before a first release: the
-client and adapters rewrite, README, packaging and the release workflows.
+new Python and JavaScript clients, README and changelog, and the release
+workflows. The package builds and installs (`pyproject.toml`, Step 7a).
 
 ## What exists
 
@@ -32,6 +33,9 @@ client and adapters rewrite, README, packaging and the release workflows.
 | `chainthread/pii.py` | PII detection and redaction (pure) |
 | `chainthread/version.py` | Version string recorded in every attestation |
 | `chainthread/__init__.py` | Exports only `__version__`; importing the package loads nothing else |
+| `chainthread/cli.py`, `__main__.py` | The `chainthread serve | keys | verify` command (7a) |
+| `pyproject.toml`, `MANIFEST.in` | Package metadata, dependencies and extras (7a) |
+| `tests/check_installed_package.py`, `tests/constraints-minimum.txt` | CI checks of the installed wheel and of the oldest supported versions (7a) |
 | `chainthread/server/rawjson.py` | Reads request bodies as raw bytes; exact payload bytes |
 | `chainthread/server/service.py` | Domain service: chains, envelopes, evaluations, attestations |
 | `chainthread/server/proofs.py` | Attestation reading, bundles, heads and verification |
@@ -50,14 +54,15 @@ client and adapters rewrite, README, packaging and the release workflows.
 | `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 997 (993 passed and 4 skipped on Windows; the skipped ones check
+Test count: 1005 (1001 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. Step 7/8: README, keywords, packaging layout, changelog, version 0.11.0,
-   release workflows with provenance (PyPI trusted publishing + attestations;
-   npm staged publish with provenance, human approval with 2FA).
+1. 7b: the new Python client (`from chainthread import ChainThread`), replacing
+   `sdk-python/`. 7c: the npm package (client, `chainthread-verify`, types).
+   7d: README, changelog, version 0.11.0. Step 8: release workflows with
+   provenance (PyPI trusted publishing; npm staged publish, human approval).
 2. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
    Agents SDK and LangGraph adapters, MCP server and registry listing,
    OpenTelemetry spans, port the unported features (their code is at the tag
@@ -79,17 +84,17 @@ POSIX file permission bits). Every module was also mutation-tested.
 - There are now two verifiers (Python and JavaScript). A change to the format
   or to verification rules must change both; the differential test fails if
   only one changes.
-- `requirements.txt` is unpinned; pin tested versions before release.
+- Dependencies have tested minimum versions and no upper limits; a future
+  release of FastAPI, pydantic or cryptography could break something before a
+  new ChainThread release.
 - The README contains leftover prompt text (lines about 133 to 142 and a full
   duplicate from line 144) and must be rewritten before any package page shows
   it.
-- Hosted-URL defaults (`chain-thread.onrender.com`) are in both SDKs, both
-  adapters (`crewai`, `langchain`), the `sdk-js/package.json` homepage and the
+- Hosted-URL defaults (`chain-thread.onrender.com`) are in both SDKs, the `sdk-js/package.json` homepage and the
   README.
-- The `adapters/` (langchain, crewai) and both SDKs still target the removed hosted
-  API and are not updated for API keys; they are rewritten with the client in
-  Step 7 and after. The empty AutoGen adapter was removed in 5g; a Microsoft
-  Agent Framework adapter is planned instead.
+- Both old SDKs (`sdk-python/`, `sdk-js/index.js`) still target the removed
+  hosted API; they are replaced in 7b and 7c. The adapters were removed in 7a
+  (they were never published); a Microsoft Agent Framework adapter is planned.
 - The Python SDK is sync-only with no timeouts or retries and lacks
   classifiers; the JavaScript SDK is CommonJS only with no types or README.
 - Starlette's TestClient prints a deprecation warning that says to install
@@ -117,8 +122,9 @@ POSIX file permission bits). Every module was also mutation-tested.
 cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
-python -m pytest -q                  # expect 993 passed, 4 skipped on Windows
-python -m chainthread.server         # first start prints your API key once
+python -m pip install -e ".[dev]"    # once, and after dependency changes
+python -m pytest -q                  # expect 1001 passed, 4 skipped on Windows
+chainthread serve                    # first start prints your API key once
 ```
 
 Working agreements: new branch for every step (`git switch -c feat/<name>`,

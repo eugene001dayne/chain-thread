@@ -39,9 +39,3 @@ def test_the_offline_verifier_does_not_pull_in_the_server_or_the_web_stack():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
-
-
-def test_the_adapters_package_can_be_imported():
-    result = run("import adapters; print('ok')")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "ok"

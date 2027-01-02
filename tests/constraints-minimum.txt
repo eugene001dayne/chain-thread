@@ -1,0 +1,8 @@
+# The oldest versions the package says it supports (pyproject.toml). CI installs
+# exactly these once, so the declared minimums are tested rather than guessed.
+cryptography==42.0.0
+fastapi==0.110.0
+pydantic==2.6.0
+uvicorn==0.29.0
+# test-only: newer httpx does not work with the TestClient of that FastAPI era
+httpx==0.27.0

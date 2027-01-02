@@ -6,11 +6,26 @@ Status: implemented 2026-12-22 (Step 5f). Decisions: API26 to API33 in
 
 ChainThread runs on your own machine. There is no hosted service.
 
+## Install it
+
+Version 0.11.0 is not published yet. From a checkout of the repository:
+
+```bash
+python -m pip install -e ".[server]"     # the server and the verifier
+python -m pip install -e .               # the offline verifier only
+```
+
+Once published these become `pip install "chainthread[server]"` and
+`pip install chainthread`. Python 3.10 or newer.
+
 ## Start it
 
 ```bash
-python -m chainthread.server
+chainthread serve
 ```
+
+`python -m chainthread.server` does the same. The other commands are
+`chainthread keys` and `chainthread verify` (see `docs/proofs.md`).
 
 The first time, it creates the data folder, the database, the signing key and
 **one API key**, and prints that key once:
@@ -50,9 +65,9 @@ never from the address or a cookie.
 ## Manage keys
 
 ```bash
-python -m chainthread.server keys create --label "ci robot"   # shown once
-python -m chainthread.server keys list                        # never shows secrets
-python -m chainthread.server keys revoke <key id>             # works immediately
+chainthread keys create --label "ci robot"   # shown once
+chainthread keys list                        # never shows secrets
+chainthread keys revoke <key id>             # works immediately
 ```
 
 Keys are never deleted, only revoked, so the list is a permanent record. If you
@@ -62,7 +77,7 @@ will not quietly make one for you. All keys have the same access.
 ## Settings
 
 Each setting can be given as a flag or an environment variable. A flag wins.
-Put `--home` and the other flags before `keys`.
+Server flags go straight after `serve`; `--home` may also follow a `keys` action.
 
 | Flag | Environment variable | Default |
 |------|----------------------|---------|
