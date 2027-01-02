@@ -25,7 +25,7 @@ def test_the_offline_building_blocks_do_not_pull_in_the_server():
     result = run(
         "import sys\n"
         "import chainthread.attest.dsse, chainthread.attest.chain, chainthread.attest.checkpoint\n"
-        "print([m for m in sys.modules if m.startswith('chainthread.server') or m in ('fastapi', 'starlette', 'uvicorn', 'httpx')])"
+        "print([m for m in sys.modules if m.startswith('chainthread.server') or m.startswith('chainthread.client') or m in ('fastapi', 'starlette', 'uvicorn', 'httpx')])"
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
@@ -39,3 +39,13 @@ def test_the_offline_verifier_does_not_pull_in_the_server_or_the_web_stack():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
+
+
+def test_asking_for_the_client_loads_the_http_library_but_not_the_server():
+    result = run(
+        "import sys\n"
+        "from chainthread import ChainThread, ChainThreadError\n"
+        "print('httpx' in sys.modules, [m for m in sys.modules if m.startswith('chainthread.server') or m in ('fastapi', 'starlette', 'uvicorn', 'sqlite3')])"
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "True []"

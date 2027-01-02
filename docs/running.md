@@ -112,6 +112,34 @@ add `--allow-remote`. The server speaks plain HTTP, so **API keys travel
 unencrypted**: put a TLS reverse proxy in front before you expose it. There is
 no rate limiting and no Host-header check (see API33).
 
+## Use it from Python
+
+```python
+from chainthread import ChainThread
+
+with ChainThread(api_key="ctk_...") as ct:      # or set CHAINTHREAD_API_KEY
+    chain = ct.create_chain("invoices")
+    sent = ct.send_envelope(
+        chain["chain_id"], "planner", "plan", "writer", "write",
+        {"total": 42}, "draft the invoice",
+        contract={"required_fields": ["total"], "on_fail": "block"},
+    )
+    print(sent["status"])                        # delivered, blocked, ...
+    saved = ct.get_head(chain["chain_id"])       # keep this outside the server
+    bundle = ct.get_bundle(chain["chain_id"])    # verify it offline later
+```
+
+The address defaults to `http://127.0.0.1:8765` (or `CHAINTHREAD_URL`). A
+failed request raises `ChainThreadError` with `.status` and `.code`. The client
+will not send your key over plain HTTP to another machine unless you pass
+`allow_insecure_http=True`, never sends local calls through a proxy, and does
+not follow redirects.
+
+Upgrading from 0.10: the first argument is now the API key (the address is
+`base_url=`), `on_fail` goes inside the contract, errors are
+`ChainThreadError`, and methods for features that are not in this release say
+so when called.
+
 ## Check data for personal information
 
 Two routes help you look at data before handing it off. Nothing is stored or
