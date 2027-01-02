@@ -1,6 +1,6 @@
 # ChainThread status (living document, update every step)
 
-Last updated: 2026-12-31 (after Step 7a). Full memory transfer: `docs/HANDOFF.md`.
+Last updated: 2027-01-01 (after Step 7b). Full memory transfer: `docs/HANDOFF.md`.
 
 ## Where the project is
 
@@ -33,6 +33,7 @@ workflows. The package builds and installs (`pyproject.toml`, Step 7a).
 | `chainthread/pii.py` | PII detection and redaction (pure) |
 | `chainthread/version.py` | Version string recorded in every attestation |
 | `chainthread/__init__.py` | Exports only `__version__`; importing the package loads nothing else |
+| `chainthread/client.py`, `net.py` | The Python client (`from chainthread import ChainThread`) and the shared loopback check (7b) |
 | `chainthread/cli.py`, `__main__.py` | The `chainthread serve | keys | verify` command (7a) |
 | `pyproject.toml`, `MANIFEST.in` | Package metadata, dependencies and extras (7a) |
 | `tests/check_installed_package.py`, `tests/constraints-minimum.txt` | CI checks of the installed wheel and of the oldest supported versions (7a) |
@@ -54,15 +55,14 @@ workflows. The package builds and installs (`pyproject.toml`, Step 7a).
 | `tests/conftest.py` | Runs the tests with the fast SQLite sync mode (S8); `test_store_sync_mode.py` pins the production default |
 | `.github/workflows/ci.yml` | Tests on Linux and Windows, Python 3.12 and 3.14 |
 
-Test count: 1005 (1001 passed and 4 skipped on Windows; the skipped ones check
+Test count: 1047 (1043 passed and 4 skipped on Windows; the skipped ones check
 POSIX file permission bits). Every module was also mutation-tested.
 
 ## Next steps (in order)
 
-1. 7b: the new Python client (`from chainthread import ChainThread`), replacing
-   `sdk-python/`. 7c: the npm package (client, `chainthread-verify`, types).
-   7d: README, changelog, version 0.11.0. Step 8: release workflows with
-   provenance (PyPI trusted publishing; npm staged publish, human approval).
+1. 7c: the npm package (client, `chainthread-verify`, type definitions). 7d:
+   README, changelog, version 0.11.0. Step 8: release workflows with provenance
+   (PyPI trusted publishing; npm staged publish, human approval).
 2. Later releases: A2A extension, Microsoft Agent Framework adapter, OpenAI
    Agents SDK and LangGraph adapters, MCP server and registry listing,
    OpenTelemetry spans, port the unported features (their code is at the tag
@@ -78,9 +78,9 @@ POSIX file permission bits). Every module was also mutation-tested.
   measurement taken right after a restart, so cold caches may inflate it). GitHub's
   Windows runner takes about a minute. A persistent connection in production
   was not adopted (S2).
-- Source and docs use CRLF line endings in the repository archive; only
-  `tests/vectors/**` is LF (`.gitattributes`). There is no general end-of-line
-  policy; decide one in Step 7.
+- The repository stores files with Unix line endings (checked with
+  `git ls-files --eol`); the Windows working copy has CRLF. No `.gitattributes`
+  rule beyond the test vectors is needed.
 - There are now two verifiers (Python and JavaScript). A change to the format
   or to verification rules must change both; the differential test fails if
   only one changes.
@@ -90,17 +90,15 @@ POSIX file permission bits). Every module was also mutation-tested.
 - The README contains leftover prompt text (lines about 133 to 142 and a full
   duplicate from line 144) and must be rewritten before any package page shows
   it.
-- Hosted-URL defaults (`chain-thread.onrender.com`) are in both SDKs, the `sdk-js/package.json` homepage and the
+- Hosted-URL defaults (`chain-thread.onrender.com`) are in the old JavaScript SDK, the `sdk-js/package.json` homepage and the
   README.
-- Both old SDKs (`sdk-python/`, `sdk-js/index.js`) still target the removed
-  hosted API; they are replaced in 7b and 7c. The adapters were removed in 7a
-  (they were never published); a Microsoft Agent Framework adapter is planned.
-- The Python SDK is sync-only with no timeouts or retries and lacks
-  classifiers; the JavaScript SDK is CommonJS only with no types or README.
+- The old JavaScript SDK (`sdk-js/index.js`) still targets the removed hosted
+  API; it is replaced in 7c. A Microsoft Agent Framework adapter is planned.
+- The Python client is synchronous only and does not retry. The JavaScript SDK
+  is CommonJS only with no types or README until 7c.
 - Starlette's TestClient prints a deprecation warning that says to install
   `httpx2` instead. Check what that package is on PyPI before adopting it; the
   warning is filtered in `pytest.ini`.
-- The GitHub Actions run showed 1 warning annotation that has not been read.
 - npm staged publishing needs Node 22.14.0 or newer and npm 11.15.0 or newer
   (the owner has Node 24.22.1 and npm 11.19.1). Provenance workflow details
   (repository field matching for a repo with an `sdk-js` folder, whether
@@ -123,7 +121,7 @@ cd ~/Desktop/dayne1.me/chain-thread
 source .venv/Scripts/activate        # Git Bash on Windows
 git switch main && git pull
 python -m pip install -e ".[dev]"    # once, and after dependency changes
-python -m pytest -q                  # expect 1001 passed, 4 skipped on Windows
+python -m pytest -q                  # expect 1043 passed, 4 skipped on Windows
 chainthread serve                    # first start prints your API key once
 ```
 

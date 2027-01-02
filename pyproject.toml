@@ -26,12 +26,12 @@ classifiers = [
     "Topic :: Security :: Cryptography",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-# What the offline verifier needs. The server is an extra.
-dependencies = ["cryptography>=42"]
+# What the client and the offline verifier need. The server is an extra.
+dependencies = ["cryptography>=42", "httpx>=0.27"]
 
 [project.optional-dependencies]
 server = ["fastapi>=0.110", "pydantic>=2.6", "uvicorn>=0.29"]
-dev = ["chainthread[server]", "httpx", "pytest"]
+dev = ["chainthread[server]", "pytest"]
 
 [project.scripts]
 chainthread = "chainthread.cli:main"

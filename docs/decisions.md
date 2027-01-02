@@ -631,3 +631,29 @@ Verification notes for 5f:
   README and changelog (7d), release workflows with provenance and actions
   pinned by commit (8). The package has no long description until 7d, because
   the current README is wrong.
+
+## Step 7b: the Python client (decided 2027-01-01)
+
+- **R7** `from chainthread import ChainThread` is a synchronous client for the
+  local server: `ChainThread(api_key=None, base_url=None, timeout=30,
+  allow_insecure_http=False)`, falling back to `CHAINTHREAD_API_KEY` and
+  `CHAINTHREAD_URL`, default `http://127.0.0.1:8765`. It is imported only when
+  asked for, so the package and the verifier load without an HTTP library.
+  Methods of the 0.10 client that still have a route keep their names and
+  argument order; the other 36 raise `AttributeError` saying they were removed.
+  *Breaking:* the first argument is the API key (a URL there is refused with a
+  pointer to `base_url=`), `on_fail` belongs in the contract, `redact_payload`
+  sends `{"payload": ...}` (API34), and failures raise `ChainThreadError`
+  instead of `httpx.HTTPStatusError`. `sdk-python/` is removed. Not included:
+  an async client, and retries (a retried POST could create a second envelope).
+- **R8** Keeping the key safe: plain HTTP to another machine is refused unless
+  `allow_insecure_http=True`; calls to a loopback address ignore proxy settings;
+  redirects are not followed; ids are percent-encoded and `.` and `..` refused,
+  so an id cannot change which route is called; the key never appears in the
+  object's text form or in errors; NaN and Infinity are refused before sending.
+  Payload bytes are UTF-8 JSON without added spaces, and the attestation hashes
+  exactly those bytes. `httpx` 0.27 or newer joins the plain install, and the
+  minimum-versions CI job covers it.
+- **R9** CI uses `actions/checkout@v6` and `actions/setup-python@v6`, which run
+  on Node 24; the warning on every CI run was about the Node 20 versions. Newer
+  major versions exist; actions are pinned by commit in Step 8.

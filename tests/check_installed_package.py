@@ -55,6 +55,10 @@ def main(mode):
     check(importlib.util.find_spec("adapters") is None and importlib.util.find_spec("tests") is None,
           "no stray top-level packages were installed")
 
+    from chainthread import ChainThread
+
+    check(callable(ChainThread), "the client can be imported")
+
     if mode == "base":
         check(importlib.util.find_spec("fastapi") is None and importlib.util.find_spec("uvicorn") is None,
               "a plain install brings no web server")
@@ -84,6 +88,11 @@ def main(mode):
         request = urllib.request.Request(f"{url}/chains", headers={"Authorization": f"Bearer {secret}"})
         with urllib.request.urlopen(request, timeout=10) as response:
             check(response.status == 200, "it accepts the key")
+        with ChainThread(api_key=secret, base_url=url) as client:
+            chain = client.create_chain("installed")["chain_id"]
+            sent = client.send_envelope(chain, "a", "r", "b", "s", {"n": 1}, "check")
+            check(sent["status"] == "delivered", "the installed client hands off an envelope")
+            check(client.verify_chain(chain)["ok"] is True, "and the chain verifies")
     finally:
         server.terminate()
         server.wait(timeout=30)
